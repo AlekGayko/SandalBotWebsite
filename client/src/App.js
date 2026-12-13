@@ -2,11 +2,11 @@ import React from 'react';
 import { BrowserRouter as Router, Route, Routes, Link } from 'react-router-dom';
 import './App.css';
 import './SandalBot.css';
-import Home from './Home';
+import Home from './pages/Home/Home.js';
 import Play from './Play';
 import Watch from './Watch';
-import Analysis from './Analysis';
-import About from './About';
+import Analysis from './pages/Analysis/Analysis.js';
+import About from './pages/About/About.js';
 
 
 function App() {
