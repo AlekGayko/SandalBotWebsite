@@ -131,3 +131,4 @@ dist
 
 *.exe
 ssl/
+secrets/*.txt

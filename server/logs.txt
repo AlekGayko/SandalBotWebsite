@@ -1,5 +1,0 @@
-Command received: setoption name Hash value 64
-Command received: position startpos moves e2e4q 
-Make moves after setting position: 1
-Command received: go wtime 299000 btime 300000 winc 3000 binc 3000
-Response: Thinking for: 4500 ms.
