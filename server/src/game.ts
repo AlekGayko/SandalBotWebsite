@@ -1,97 +1,260 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process"
-import { WebSocketServer, type Server } from "ws"
-import { Chess, type Color } from "chess.js"
+import { Chess, type Color, type Move } from "chess.js"
 import { z } from "zod"
 
-const EXE_PATH = '/engine/SandalBotV2'
-const TIMEOUT_DURATION = 600000 // 10 minutes
+const EXE_PATH = '/engine/engine'
+const MIN_SIDE_TIME_MS = 500 // 500 ms
+const MAX_SIDE_TIME_MS = 1000 * 60 * 10 // 10 minutes
+const MIN_INC_TIME_MS = 0 // 0 ms
+const MAX_INC_TIME_MS = 1000 * 15 // 15 sec
 
 const games = new Map<string, Game>()
+const analyses = new Map<string, AnalysisEngine>()
 
-export const createGameSession = (id: string, wss: WebSocketServer) => {
-    const defaultGameTime: GameTime = {
-        wtime: 1000 * 60 * 5, btime: 1000 * 60 * 5,
-        winc: 1000 * 1,  binc: 1000 * 1
-    }
-    games.set(id, new Game(defaultGameTime))
+const defaultGameTime: GameTime = {
+    sides: { w: 1000 * 60 * 5, b: 1000 * 60 * 5 },
+    inc: { w: 1000 * 1,  b: 1000 * 1 }
 }
 
-export const getGameMove = (id: string) => {
+export const createGameSession = (id: string, userColor: Color, times: GameTime, 
+    send: (msg: any) => void) => {
+    if (hasGameSession(id)) {
+        games.get(id)?.end()
+    }
+    
+    const engineColor: Color = userColor === "w" ? "w" : "b"
+    games.set(id, new Game(times, engineColor, send))
+}
+
+export const createAnalysisSession = (id: string, send: (msg: any) => void) => {
+    if (hasAnalysisSession(id)) {
+        return
+    }
+
+    analyses.set(id, new AnalysisEngine(send))
+}
+
+export const startAnalysis = (id: string, fen: string) => {
+    const engine = analyses.get(id)
+
+    if (!engine) {
+        throw Error("No analysis engine exists")
+    }
+    
+    engine.analyse(fen)
+}
+
+export const getGameState = (id: string): GameState => {
     const game = games.get(id)
 
     if (!game) {
-        return null
+        throw Error("No game exists")
     }
 
-    return game.
+    return game.state()
 }
 
-export const makeGameMove = (id: string, times: any): boolean => {
+export const hasGameSession = (id: string): boolean => games.has(id)
+export const hasAnalysisSession = (id: string): boolean => analyses.has(id)
+
+export const makeGameMove = (id: string, move: string) => {
     const game = games.get(id)
 
     if (!game) {
-        return false
+        throw Error("No game exists")
     }
 
-    game.generateMove(times)
-    return true
+    game.inputMove(move)
 }
 
-export const generateGameMove = (id: string, times: ) => {
+export const deleteGameSession = (id: string): boolean => {
     const game = games.get(id)
 
-    if (!game) {
-        return false
-    }
-
-    game.generateMove()
-}
-
-export const deleteGameSession = (id: string) => {
-    games.get(id)?.killProcess()
+    const success = game?.end()
     games.delete(id)
+    
+    return !!success
 }
 
-export const getGameState = (id: string): EngineState | null => {
-    const game = games.get(id)
+export const deleteAnalysisSession = (id: string): boolean => {
+    const engine = analyses.get(id)
 
-    return game ? game.state : null
+    const success = engine?.end()
+    analyses.delete(id)
+
+    return !!success
 }
 
-type Move = {
-    to: string
-    from: string
-    promotion: string
+export const analysisTimeout = (id: string): boolean => {
+    return !!analyses.get(id)?.timeout()
+}
+
+export const gameTimeout = (id: string): boolean => {
+    return !!games.get(id)?.timeout()
+}
+
+type UCIInfo = {
+    depth: number | null
+    seldepth: number | null
+    multipv: number | null
+    score: number | null
+    nodes: number | bigint | null
+    nps: number | bigint | null
+    hashfull: number | null
+    tbhits: number | null
+    time: number | null
+    pv: string[] | null
+}
+
+const zInt = z.coerce.number().int()
+const zPosInt = zInt.min(0)
+const infoTypes = {
+    depth: zPosInt,
+    seldepth: zPosInt,
+    multipv: zPosInt,
+    score: zInt,
+    nodes: zPosInt,
+    nps: zPosInt,
+    hashfull: zPosInt,
+    tbhits: zPosInt,
+    time: zPosInt,
+    pv: z.array(z.string().trim().min(1))
+}
+
+class AnalysisEngine {
+    private engine: UCIEngine
+    private infos: UCIInfo[] = []
+    private sendMessage: (msg: any) => void
+    private lastTimeInteraction: number = Date.now()
+    private readonly timeoutLimit: number = 1000 * 60 // 60 seconds
+
+    constructor(sendMessage: (msg: any) => void) {
+        this.engine = new UCIEngine(this.parseInfo)
+        this.sendMessage = sendMessage
+    }
+
+    analyse = (fen: string) => {
+        this.lastTimeInteraction = Date.now()
+        this.engine.setPosition(fen)
+        this.engine.startAnalysis()
+    }
+
+    getInfo = (): UCIInfo | undefined => {
+        return this.infos[this.infos.length - 1]
+    }
+
+    private parseInfo = (tokens: string[]) => {
+        const infoIdx = tokens.indexOf('info')
+        
+        if (infoIdx === -1) {
+            return
+        }
+
+        const infoTokens: string[] = tokens.splice(infoIdx)
+
+        if (infoTokens.length <= 1) {
+            return
+        }
+
+        type InfoResult = {
+            [K in keyof typeof infoTypes]: z.infer<(typeof infoTypes)[K]> | null
+        }
+        const info = Object.fromEntries(
+            (Object.keys(infoTypes) as Array<keyof typeof infoTypes>).map(infoType => {
+                const idx = infoTokens.indexOf(infoType)
+
+                if (idx === -1) {
+                    return [infoType, null]
+                }
+
+                let value = null
+
+                if (infoType === "score") {
+                    const cp = infoTokens[idx + 1] === "cp"
+                    if (!cp) {
+                        return [infoType, null]
+                    }
+                    value = infoTokens[idx + 2]
+                } else if (infoType === "pv") {
+                    const after = infoTokens.splice(idx + 1)
+                    const typeIdx = after.findIndex(tk => (tk in infoTypes))
+                    const endIdx = typeIdx === -1 ? infoTokens.length - 1 : typeIdx
+                    value = infoTokens.splice(idx + 1, endIdx)
+                } else {
+                    value = infoTokens[idx + 1]
+                }
+
+                const parse = infoTypes[infoType].safeParse(value)
+
+                return [infoType, parse.success ? parse.data : null]
+            })
+        ) as InfoResult as UCIInfo
+
+        this.infos.push(info)
+
+        const msg = { type: 'Analysis', info }
+        this.sendMessage(msg)
+    }
+
+    end = (): boolean => {
+        return this.engine.killProcess()
+    }
+
+    timeout = (): boolean => {
+        return (Date.now() - this.lastTimeInteraction) >= this.timeoutLimit
+    }
+}
+
+type GameState = {
+    moves: string[],
+    turn: Color,
+    fen: string,
+    engineColor: Color,
+    times: {
+        sides: SideTimes,
+        inc: IncTimes
+    },
+    result: {
+        isGameOver: boolean,
+        isCheckmate: boolean,
+        isDraw: boolean,
+        isDrawByFiftyMoves: boolean,
+        isInsufficientMaterial: boolean,
+        isStalemate: boolean,
+        isThreefoldRepetition: boolean
+    }
 }
 
 class Game {
-    engine: Engine
-    sideTimes: SideTimes
-    incTimes: IncTimes
-    lastMoveTime: number = 0
-    chessClient = new Chess()
-    engineColor: Color
-    sendMessage: (msg: any) => void
+    private engine: UCIEngine
+    private readonly sideTimes: SideTimes
+    private readonly incTimes: IncTimes
+    private lastMoveTime: number = Date.now()
+    private chessClient = new Chess()
+    private engineColor: Color
+    private sendMessage: (msg: any) => void
 
     constructor(times: GameTime, engineColor: Color, sendMessage: (msg: any) => void) {
         if (!this.validGameTime(times)) {
             throw Error("Invalid game times")
         }
 
-        this.sideTimes = times as SideTimes
-        this.incTimes = times as IncTimes
+        this.sideTimes = times.sides as SideTimes
+        this.incTimes = times.inc as IncTimes
         this.engineColor = engineColor
-        this.engine = new Engine(this.engineReport)
+        this.engine = new UCIEngine(this.parseBestMove)
         this.sendMessage = sendMessage
 
-        if (this.engineColor === "w") {
-            this.engine.generateMove({ })
+        // If engines turn, begin generating a move
+        if (this.engineColor === this.chessClient.turn()) {
+            this.generateMove()
         }
     }
 
+    // Ensure game times are valid for playing
     private validGameTime = (times: GameTime): boolean => {
-        const timeSchema = z.coerce.number().int().min(500).max(1000 * 60 * 10) 
-        const incSchema = z.coerce.number().int().min(0).max(1000 * 30)
+        const timeSchema = z.coerce.number().int().min(MIN_SIDE_TIME_MS).max(MAX_SIDE_TIME_MS) 
+        const incSchema = z.coerce.number().int().min(MIN_INC_TIME_MS).max(MAX_INC_TIME_MS)
         const gameTimeSchema = z.object({
             wtime: timeSchema, btime: timeSchema,
             winc: incSchema, binc: incSchema
@@ -106,56 +269,121 @@ class Game {
         if (this.chessClient.turn() !== this.engineColor) {
             return
         }
+        this.lastMoveTime = Date.now()
 
-        this.engine.generateMove({ ...this.sideTimes, ...this.incTimes })
+        this.engine.generateMove(this.sideTimes, this.incTimes)
+    }
+
+    private parseBestMove = (tokens: string[]) => {
+        const bestMoveIdx = tokens.indexOf(ResponseType.BESTMOVE)
+        const bestmove = tokens[bestMoveIdx]
+
+        if (!bestmove) {
+            return
+        }
+
+        try {
+            const move = this.chessClient.move(bestmove)
+            this.chessClient.undo()
+
+            const msg = { type: 'move', move }
+            this.sendMessage(msg)
+
+            this.moveTurn(move as Move)
+        } catch (error) {
+            this.sendMessage({ error })
+            console.error(error)
+        }
     }
 
     private decrementTime = () => {
         const timeNow = Date.now()
         const timeDiff = timeNow - this.lastMoveTime
+        const turn = this.chessClient.turn()
 
-        if (this.chessClient.turn() === "w") {
-            this.sideTimes.wtime -= timeDiff
-        } else {
-            this.sideTimes.btime -= timeDiff
-        }
+        this.sideTimes[turn] -= timeDiff
 
-        const timeLeft = this.chessClient.turn() === "w" ? this.sideTimes.wtime 
-                        : this.sideTimes.btime
+        const timeLeft = this.sideTimes[turn]
 
         if (timeLeft <= 0) {
             // End game
-            return
+            return false
         }
 
-        if (this.chessClient.turn() === "w") {
-            this.sideTimes.wtime += this.incTimes.winc
-        } else {
-            this.sideTimes.btime += this.incTimes.binc
-        }
+        this.sideTimes[turn] += this.incTimes[turn]
+        return true
     }
 
-    inputMove = (move: Move) => {
-        if (this.chessClient.turn() === this.engineColor) {
-            return
-        }
-
+    private moveTurn = (move: Move) => {
+        this.decrementTime()
         this.chessClient.move(move)
-
-        this.decrementTime()
-
-        this.engine.inputMove(move)
+        this.lastMoveTime = Date.now()
     }
 
-    private engineReport = (type: any): void => {
-        this.decrementTime()
-    }
-}
+    inputMove = (move: string) => {
+        if (this.chessClient.turn() === this.engineColor) {
+            throw Error("It is not the user's turn")
+        }
+        
+        const moveObj = this.chessClient.move(move)
+        this.chessClient.undo()
+        this.moveTurn(moveObj)   
 
-enum EngineState {
-    IDLE = 0,
-    GENERATING_MOVE = 1,
-    ANALYSING = 2
+        if (this.chessClient.isGameOver()) {
+            return
+        }
+
+        const fen = this.chessClient.fen()
+
+        this.engine.setPosition(fen)
+        this.generateMove()
+    }
+
+    end = (): boolean => {
+        return this.engine.killProcess()
+    }
+
+    state = (): GameState => {
+        // Calculate current time
+        const sideTimes = Object.fromEntries(Object.entries(this.sideTimes).map(([c, t]) => {
+            if (c === this.chessClient.turn()) {
+                return [c, t - (Date.now() - this.lastMoveTime)]
+            } else {
+                return [c, t]
+            }
+        })) as SideTimes
+
+        const result = {
+            isGameOver: this.chessClient.isGameOver(),
+            isCheckmate: this.chessClient.isCheckmate(),
+            isDraw: this.chessClient.isDraw(),
+            isDrawByFiftyMoves: this.chessClient.isDrawByFiftyMoves(),
+            isInsufficientMaterial: this.chessClient.isInsufficientMaterial(),
+            isStalemate: this.chessClient.isStalemate(),
+            isThreefoldRepetition: this.chessClient.isThreefoldRepetition()
+        }
+
+        return {
+            moves: this.chessClient.moves(), 
+            turn: this.chessClient.turn(), 
+            fen: this.chessClient.fen(),
+            engineColor: this.engineColor,
+            times: {
+                sides: sideTimes,
+                inc: this.incTimes
+            },
+            result
+        }
+    }
+
+    timeout = (): boolean => {
+        const userColor = this.engineColor === "w" ? "b" : "w"
+        if (this.chessClient.turn() === userColor) {
+            return (Date.now() - this.lastMoveTime) <= 0
+        } else {
+            return this.sideTimes[userColor] <= 0
+        }
+    }
 }
 
 enum ResponseType {
@@ -164,77 +392,48 @@ enum ResponseType {
 }
 
 type SideTimes = {
-    wtime: number
-    btime: number
+    w: number
+    b: number
 }
 
 type IncTimes = {
-    winc: number
-    binc: number
+    w: number
+    b: number
 }
-type GameTime = SideTimes & IncTimes
+export type GameTime = {
+    sides: SideTimes,
+    inc: IncTimes
+}
 
-class Engine {
-    childProcess: ChildProcessWithoutNullStreams = spawn(EXE_PATH)
-    prevInfo = {}
-    prevBestMove: string = ""
-    moveList: string = ""
-    currInfo = {}
-    state: EngineState = EngineState.IDLE
-    gameClient = new Chess()
-    report: (msg: any) => void
+class UCIEngine {
+    private childProcess: ChildProcessWithoutNullStreams = spawn(EXE_PATH)
+    private lineParser: (tokens: string[]) => void
 
-    constructor(report: (msg: any) => void) {
-        this.report = report
+    constructor(cb: (tokens: string[]) => void = (tokens: string[]) => {}) {
+        this.lineParser = cb
 
         this.startProcess()
     }
 
+    private engineWrite = (cmd: string) => {
+        this.childProcess.stdin.write(cmd)
+        this.childProcess.stdin.end()
+    }
+
     // Start chess engine process
     private startProcess() {
-        const isCastle = (moveStr: string) => moveStr === "O-O" || moveStr === "O-O-O"
+        this.engineWrite('setoption name Hash value 64')
 
-        this.childProcess.stdin.write('setoption name Hash value 64\r\n')
         this.childProcess.stdout.on('data', (data) => {
             const res: string[] = data.toString().trim().split(" ")
-            const [resType] = res
-            if (res.length === 0) {
-                return
-            } else if (resType === ResponseType.INFO) {
-                const info = this.processInfo(res)
-                this.currInfo = info
-                if (this.state === EngineState.ANALYSING) {
-                    const msg = { type: "analysis", info: this.currInfo }
-                    this.sendMessage(msg)
-                }
-            } else if (resType === ResponseType.BESTMOVE) {
-                this.prevInfo = this.currInfo
-                this.currInfo = {}
-                this.prevBestMove = res[1] ?? ""
-                this.moveList += this.prevBestMove + " "
 
-                if (isCastle(this.prevBestMove)) {
-                    this.gameClient.move(this.prevBestMove)
-                } else {
-                    const promotion: string = this.prevBestMove.length === 5 ? this.prevBestMove[4] : "q"
-                    this.gameClient.move({
-                        from: this.prevBestMove.slice(0, 2),
-                        to: this.prevBestMove.slice(2, 4),
-                        promotion
-                    })
-                }
-
-                if (this.state === EngineState.GENERATING_MOVE) {
-                    this.state = EngineState.IDLE
-                    const msg = { type: "move", move: this.prevBestMove }
-                    this.report(msg)
-                }
+            if (res.length !== 0) {
+                this.lineParser(res)
             }
         })
 
         this.childProcess.on('close', (code) => {
             console.log(`Child process exited with code ${code}`)
-            this.childProcess = null
         })
 
         this.childProcess.on('error', (error) => {
@@ -243,122 +442,39 @@ class Engine {
         })
     }
 
-    // Kill the chess engine process
-    killProcess() {
-        if (this.childProcess) {
-            this.childProcess.kill('SIGTERM')
-        }
+    setPosition = (fen: string) => {
+        this.engineWrite(`position fen ${fen}`)
     }
 
-    private processInfo(info) {
-        let infoObj = {}
-        // Remove 'info' tag at start
-        info.shift()
-        let pvSeen = false
-        info.forEach((element, index) => {
-            switch (element) {
-                case "score":
-                    if (info[index + 1] === "cp") {
-                        if (this.gameClient.turn() === "w") {
-                            infoObj[element] = info[index + 2]
-                        } else {
-                            infoObj[element] = String(parseInt(info[index + 2]) * -1)
-                        }
-                    } else if (info[index + 1] === "mate") {
-                        infoObj[element] = info[index + 1] + info[index + 2]
-                    }
-                    break
-                case "pv":
-                    infoObj[element] = ""
-                    if (index === info.length - 1) {
-                        break
-                    }
-                    let pvMoves = ""
-                    for (let i = index + 1 i < info.length i++) {
-                        pvMoves += info[i]
-                        if (i !== info.length - 1) {
-                            pvMoves += " "
-                        }
-                    }
-                    infoObj[element] = pvMoves
-                    pvSeen = true
-                    break
-                default:
-                    const num = parseFloat(element)
-                    if (!Number.isNaN(num)) {
-                        break
-                    }
-                    if (pvSeen) {
-                        break
-                    }
-                    if (element === "cp" || element === "mate") {
-                        break
-                    }
+    generateMove = (sideTimes: SideTimes, incTimes: IncTimes) => {
+        const moveCommand = `go wtime ${sideTimes.w} btime ${sideTimes.b} winc ${incTimes.w} binc ${incTimes.b}`
 
-                    infoObj[element] = info[index + 1]
-
-                    break
-            }
-        })
-
-        return infoObj
+        this.engineWrite(moveCommand)
     }
 
-    // Receive move and make move on game client and the chess engine
-    inputMove(moveObj: Move) {
-        if (this.state !== EngineState.IDLE) {
-            return null
-        }
-        this.resetInfo()
-
-        const move = this.gameClient.move(moveObj) 
-
-        this.moveList += moveObj.from + moveObj.to + moveObj.promotion + " "
-    }
-
-    async generateMove(times) {
+    startAnalysis() {
         this.stopAnalysis()
-        if (this.state !== EngineState.IDLE) {
-            this.resetProcess()
-        }
-
-        this.state = EngineState.GENERATING_MOVE
-
-        const positionCommand = `position startpos moves ${this.moveList}\r\n`
-        this.childProcess.stdin.write(positionCommand)
-
-        let moveCommand = `go wtime ${times.wtime} btime ${times.btime} winc ${times.winc} binc ${times.binc}\r\n`
-
-        this.childProcess.stdin.write(moveCommand)
+        this.engineWrite("go")
     }
 
     stopAnalysis() {
-        if (this.state !== EngineState.ANALYSING) {
-            return
-        }
-        this.childProcess.stdin.write("stop\r\n")
-        this.state = EngineState.IDLE
+        this.engineWrite("stop")
     }
 
-    private resetInfo() {
-        this.currInfo = {}
-        this.prevInfo = {}
-        this.prevBestMove = ""
-    }
-
-    private resetProcess() {
+    resetProcess(): boolean {
         console.log("Resetting Process.")
-        this.childProcess.kill()
-        this.childProcess = this.createProcess()
+        const success = this.killProcess()
+
+        if (!success) 
+            return false
+
+        this.childProcess = spawn(EXE_PATH)
+
+        return true
     }
 
-    startAnalysis(fen: string) {
-        this.stopAnalysis()
-        if (this.state !== EngineState.IDLE) {
-            this.resetProcess()
-        }
-        this.state = EngineState.ANALYSING
-        this.childProcess.stdin.write(`position fen ${fen}\r\n`)
-        this.childProcess.stdin.write(`go\r\n`)
+    // Kill the chess engine process
+    killProcess(): boolean {
+        return this.childProcess.kill('SIGTERM')
     }
 }
