@@ -7,15 +7,41 @@ services:
     depends_on:
       server:
         condition: service_healthy
+    volumes:
+      - ./secrets/ssl:/etc/letsencrypt/live/ssl:ro
+    environment:
+      - NGINX_HTTP_PORT=${NGINX_HTTP_PORT}
+      - NGINX_HOST_HTTP_PORT=${NGINX_HOST_HTTP_PORT}
+      - NGINX_HTTPS_PORT=${NGINX_HTTPS_PORT}
+      - NGINX_HOST_HTTPS_PORT=${NGINX_HOST_HTTPS_PORT}
+      - WS_HTTP_PORT=${WS_HTTP_PORT}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:${NGINX_HTTP_PORT}/ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
 
   server:
     build:
       context: .
       dockerfile: Dockerfile
       target: server
+    environment:
+      - WS_HTTP_PORT=${WS_HTTP_PORT}
+    healthcheck:
+      test: ["CMD", "curl", "-v", "--max-time", "2", "telnet://localhost:${WS_HTTP_PORT}"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   server_tests:
     build:
       context: .
       dockerfile: Dockerfile
       target: server_tests
+    depends_on:
+      server:
+      condition: service_healthy
