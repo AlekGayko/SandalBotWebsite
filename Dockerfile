@@ -1,29 +1,29 @@
-FROM alpine/git:sha256:af4922c521d27bb75cb34e3c88c763134fec1d454a8e1f857a17558f5ea52fb1 AS engine_build
-ARG GIT_COMMIT=latest
+FROM alpine/git@sha256:af4922c521d27bb75cb34e3c88c763134fec1d454a8e1f857a17558f5ea52fb1 AS engine_build
+
+WORKDIR /git
 
 RUN apk update \
     && apk add --no-cache cmake make g++ \
     && apk add --no-cache git
 
+ARG GIT_COMMIT=6e43b965ba1be21d5e66d6e21cda2100d8e2ab7e
+
 RUN echo "Building commit: $GIT_COMMIT" \
-    && git clone https://github.com/AlekGayko/SandalBotV2.git \
-    && cd SandalBotV2
+    && git clone https://github.com/AlekGayko/SandalBotV2.git
 
-RUN git clone https://github.com/AlekGayko/SandalBotV2.git
-
-RUN cmake -S . -B build -DBUILD_TESTING=OFF -DBUILD_BENCHMARKS=OFF -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE=/release \
+RUN cd SandalBotV2 && \
+    cmake -S . -B build -DBUILD_TESTING=OFF -DBUILD_BENCHMARKS=OFF -DCMAKE_BUILD_TYPE=Release \
     && cmake --build build
 
 FROM node:26.14.0-alpine3.25 AS server
 
-COPY --from=engine_build /SandalBotV2/release/SandalBotV2 /engines/engine
+COPY --from=engine_build /git/SandalBotV2/build/src/SandalBotV2 /engines/engine
 
-RUN apk add curl
+RUN apk update && apk add websocat
 
 WORKDIR /server
 
-COPY package*.json ./
+COPY server/package*.json ./
 
 EXPOSE 80
 
@@ -48,7 +48,7 @@ RUN npm run build
 FROM nginx:alpine3.24 AS nginx
 
 COPY --from=static_build /build /usr/share/nginx/html
-COPY --from=engine_build /SandalBotV2/release/SandalBotV2 /usr/share/nginx/html/engine
+COPY --from=engine_build /git/SandalBotV2/build/src/SandalBotV2 /usr/share/nginx/html/engine
 
 EXPOSE 80 443
 
@@ -58,11 +58,11 @@ CMD ["nginx", "-g", "daemon off;"]
 
 FROM node:26.14.0-alpine3.25 AS server_tests
 
-COPY --from=engine_build /SandalBotV2/release/SandalBotV2 /engines/engine
+COPY --from=engine_build /git/SandalBotV2/build/src/SandalBotV2 /engines/engine
 
 WORKDIR /app
 
-COPY package*.json ./
+COPY server/package*.json ./
 
 RUN npm ci
 

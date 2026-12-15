@@ -68,7 +68,6 @@ const heartbeatTimeout = setInterval(() => {
 
 wss.on('connection', (rawWs: WebSocket, req: http.IncomingMessage) => {
     console.log("Client connected from:", req.socket.remoteAddress)
-    console.log("Socket Opened")
 
     const ws = rawWs as IdentifiedSocket
 
@@ -78,6 +77,8 @@ wss.on('connection', (rawWs: WebSocket, req: http.IncomingMessage) => {
     const { connectionId: id } = ws
 
     socketsByConnectionId.set(ws.connectionId, ws)
+
+    console.log(`Socket Opened | id: ${id}`)
 
     ws.send(JSON.stringify({ type: "connected", connectionId: ws.connectionId }))
 
@@ -95,17 +96,20 @@ wss.on('connection', (rawWs: WebSocket, req: http.IncomingMessage) => {
     })
 
     ws.on('message', (data: WebSocket.RawData, isBinary: boolean) => {
-        const sendMessage = (s: any) => ws.send(JSON.stringify(s))
+        const sendMessage = (s: any) => { console.log(JSON.stringify(s)); ws.send(JSON.stringify(s)) }
         const sendUnknownCmd = () => sendMessage({ error: "unknown command" })
         const sendError = (err: any) => sendMessage({ error: err })
 
-        if (ws.readyState !== WebSocket.OPEN) {
+        if (ws.readyState !== WebSocket.OPEN) {``
             return
         }
+
+        console.log(data.toString())
 
         const okMsg = { type: "OK" }
 
         try {
+            console.log(JSON.parse(data.toString()))
             const msgSchema = z.object({
                 type: z.enum(Object.values(CMD_TYPE))
             })

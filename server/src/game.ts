@@ -2,7 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process"
 import { Chess, type Color, type Move } from "chess.js"
 import { z } from "zod"
 
-const EXE_PATH = '/engine/engine'
+const EXE_PATH = '/engines/engine'
 const MIN_SIDE_TIME_MS = 500 // 500 ms
 const MAX_SIDE_TIME_MS = 1000 * 60 * 10 // 10 minutes
 const MIN_INC_TIME_MS = 0 // 0 ms
@@ -121,7 +121,7 @@ const infoTypes = {
     pv: z.array(z.string().trim().min(1))
 }
 
-class AnalysisEngine {
+export class AnalysisEngine {
     private engine: UCIEngine
     private infos: UCIInfo[] = []
     private sendMessage: (msg: any) => void
@@ -225,7 +225,7 @@ type GameState = {
     }
 }
 
-class Game {
+export class Game {
     private engine: UCIEngine
     private readonly sideTimes: SideTimes
     private readonly incTimes: IncTimes
@@ -391,12 +391,12 @@ enum ResponseType {
     BESTMOVE = "bestmove"
 }
 
-type SideTimes = {
+export type SideTimes = {
     w: number
     b: number
 }
 
-type IncTimes = {
+export type IncTimes = {
     w: number
     b: number
 }
@@ -405,7 +405,7 @@ export type GameTime = {
     inc: IncTimes
 }
 
-class UCIEngine {
+export class UCIEngine {
     private childProcess: ChildProcessWithoutNullStreams = spawn(EXE_PATH)
     private lineParser: (tokens: string[]) => void
 
@@ -413,6 +413,10 @@ class UCIEngine {
         this.lineParser = cb
 
         this.startProcess()
+    }
+
+    dispose = () => {
+        this.killProcess()
     }
 
     private engineWrite = (cmd: string) => {
@@ -448,6 +452,12 @@ class UCIEngine {
 
     generateMove = (sideTimes: SideTimes, incTimes: IncTimes) => {
         const moveCommand = `go wtime ${sideTimes.w} btime ${sideTimes.b} winc ${incTimes.w} binc ${incTimes.b}`
+
+        this.engineWrite(moveCommand)
+    }
+
+    generateMovetime = (movetime: number) => {
+        const moveCommand = `go movetime ${movetime}`
 
         this.engineWrite(moveCommand)
     }
