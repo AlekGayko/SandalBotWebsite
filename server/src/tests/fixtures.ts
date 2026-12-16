@@ -12,7 +12,7 @@ type TestFixtures = {
 export const test = base.extend<TestFixtures, WorkerFixtures>({
     times: (async ({}, use) => {
         const defaultGameTime: GameTime = {
-            sides: { w: 1000 * 60 * 5, b: 1000 * 60 * 5 },
+            sides: { w: 1000 * 60, b: 1000 * 60 },
             inc: { w: 1000 * 1,  b: 1000 * 1 }
         }   
         

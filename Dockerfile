@@ -1,4 +1,4 @@
-FROM alpine/git@sha256:af4922c521d27bb75cb34e3c88c763134fec1d454a8e1f857a17558f5ea52fb1 AS engine_build
+FROM alpine/git:v2.56.1 AS engine_build
 
 WORKDIR /git
 
@@ -15,9 +15,23 @@ RUN cd SandalBotV2 && \
     cmake -S . -B build -DBUILD_TESTING=OFF -DBUILD_BENCHMARKS=OFF -DCMAKE_BUILD_TYPE=Release \
     && cmake --build build
 
+FROM alpine/git:v2.56.1 AS stockfish_build
+
+WORKDIR /git
+
+RUN apk update \
+    && apk add --no-cache make g++ \
+    && apk add --no-cache git
+
+RUN echo "Building commit: $GIT_COMMIT" \
+    && git clone https://github.com/official-stockfish/Stockfish.git
+
+RUN cd Stockfish/src && make build
+
 FROM node:26.14.0-alpine3.25 AS server
 
 COPY --from=engine_build /git/SandalBotV2/build/src/SandalBotV2 /engines/engine
+COPY --from=stockfish_build /git/Stockfish/src/stockfish /engines/stockfish
 
 RUN apk update && apk add websocat
 
@@ -59,6 +73,7 @@ CMD ["nginx", "-g", "daemon off;"]
 FROM node:26.14.0-alpine3.25 AS server_tests
 
 COPY --from=engine_build /git/SandalBotV2/build/src/SandalBotV2 /engines/engine
+COPY --from=stockfish_build /git/Stockfish/src/stockfish /engines/engine
 
 WORKDIR /app
 

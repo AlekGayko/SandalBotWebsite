@@ -1,6 +1,8 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process"
 import { Chess, type Color, type Move } from "chess.js"
 import { z } from "zod"
+import { waitUntil } from "async-wait-until"
+import readline from "node:readline"
 
 const EXE_PATH = '/engines/engine'
 const MIN_SIDE_TIME_MS = 500 // 500 ms
@@ -265,10 +267,16 @@ export class Game {
         return parse.success
     }
 
-    private generateMove = () => {
+    private generateMove = async () => {
         if (this.chessClient.turn() !== this.engineColor) {
             return
         }
+        // Ensure engine is ready for correct start time
+        await waitUntil(
+            () => this.engine.hasStarted(),
+            { timeout: 5000, intervalBetweenAttempts: 100 }
+        )
+
         this.lastMoveTime = Date.now()
 
         this.engine.generateMove(this.sideTimes, this.incTimes)
@@ -406,11 +414,17 @@ export type GameTime = {
 }
 
 export class UCIEngine {
+    private started: boolean = false
     private childProcess: ChildProcessWithoutNullStreams = spawn(EXE_PATH)
+    private rl: readline.Interface
     private lineParser: (tokens: string[]) => void
 
     constructor(cb: (tokens: string[]) => void = (tokens: string[]) => {}) {
         this.lineParser = cb
+        this.rl = readline.createInterface({ 
+            input: this.childProcess.stdout, 
+            output: this.childProcess.stdin 
+        })
 
         this.startProcess()
     }
@@ -419,21 +433,37 @@ export class UCIEngine {
         this.killProcess()
     }
 
-    private engineWrite = (cmd: string) => {
-        this.childProcess.stdin.write(cmd)
-        this.childProcess.stdin.end()
+    private engineWrite = async (cmd: string) => {
+        await waitUntil(
+            () => this.isAlive() && this.started,
+            { timeout: 5000, intervalBetweenAttempts: 100 }
+        )
+        this.childProcess.stdin.write(`${cmd} \r\n`)
     }
 
     // Start chess engine process
     private startProcess() {
-        this.engineWrite('setoption name Hash value 64')
+        this.started = false
 
-        this.childProcess.stdout.on('data', (data) => {
-            const res: string[] = data.toString().trim().split(" ")
+        this.rl = readline.createInterface({ 
+            input: this.childProcess.stdout
+        })
 
-            if (res.length !== 0) {
-                this.lineParser(res)
+        const engineReady = (token: string) =>
+            token === 'readyok' || token === 'uciok'
+
+        this.rl.on('line', (data: string) => {
+            const res: string[] = data.trim().split(/\s+/)
+
+            if (res.length === 0) {
+                return
             }
+
+            if (!this.started && res.find(r => engineReady(r))) {
+                this.started = true
+            }
+
+            this.lineParser(res)
         })
 
         this.childProcess.on('close', (code) => {
@@ -444,6 +474,10 @@ export class UCIEngine {
             console.log('Child process has encountered an error')
             console.log(error.toString())
         })
+        
+        this.childProcess.stdin.write('isready\r\n')
+
+        this.engineWrite('setoption name Hash value 64')
     }
 
     setPosition = (fen: string) => {
@@ -458,7 +492,6 @@ export class UCIEngine {
 
     generateMovetime = (movetime: number) => {
         const moveCommand = `go movetime ${movetime}`
-
         this.engineWrite(moveCommand)
     }
 
@@ -474,11 +507,11 @@ export class UCIEngine {
     resetProcess(): boolean {
         console.log("Resetting Process.")
         const success = this.killProcess()
-
         if (!success) 
             return false
 
         this.childProcess = spawn(EXE_PATH)
+        this.startProcess()
 
         return true
     }
@@ -487,4 +520,10 @@ export class UCIEngine {
     killProcess(): boolean {
         return this.childProcess.kill('SIGTERM')
     }
+
+    isAlive = (): boolean => {
+        return !!this.childProcess.pid
+    }
+
+    hasStarted = (): boolean => this.started
 }
