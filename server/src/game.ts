@@ -123,30 +123,55 @@ const infoTypes = {
     pv: z.array(z.string().trim().min(1))
 }
 
+export enum AnalysisResponseType {
+    ACK = "ack",
+    INFO = "info",
+    ERROR = "error"
+}
+
+export type AnalysisResponse = {
+    type: AnalysisResponseType,
+    info?: UCIInfo
+}
+
 export class AnalysisEngine {
     private engine: UCIEngine
     private infos: UCIInfo[] = []
-    private sendMessage: (msg: any) => void
+    private sendMessage: (msg: AnalysisResponse) => void
     private lastTimeInteraction: number = Date.now()
     private readonly timeoutLimit: number = 1000 * 60 // 60 seconds
 
-    constructor(sendMessage: (msg: any) => void) {
+    constructor(sendMessage: (msg: AnalysisResponse) => void) {
         this.engine = new UCIEngine(this.parseInfo)
         this.sendMessage = sendMessage
+    }
+
+    sendResponse = (type: AnalysisResponseType, info?: UCIInfo) => {
+        this.sendMessage({
+            type,
+            ...(info && { info })
+        })
     }
 
     analyse = (fen: string) => {
         this.lastTimeInteraction = Date.now()
         this.engine.setPosition(fen)
         this.engine.startAnalysis()
+
+        this.sendResponse(AnalysisResponseType.ACK)
     }
 
-    getInfo = (): UCIInfo | undefined => {
-        return this.infos[this.infos.length - 1]
+    stop = () => {
+        this.engine.stopAnalysis()
+        this.sendResponse(AnalysisResponseType.ACK)
+    }
+
+    getInfo = (): UCIInfo | null => {
+        return this.infos[this.infos.length - 1] ?? null
     }
 
     private parseInfo = (tokens: string[]) => {
-        const infoIdx = tokens.indexOf('info')
+        const infoIdx = tokens.indexOf(ResponseType.INFO)
         
         if (infoIdx === -1) {
             return
@@ -161,41 +186,46 @@ export class AnalysisEngine {
         type InfoResult = {
             [K in keyof typeof infoTypes]: z.infer<(typeof infoTypes)[K]> | null
         }
-        const info = Object.fromEntries(
-            (Object.keys(infoTypes) as Array<keyof typeof infoTypes>).map(infoType => {
-                const idx = infoTokens.indexOf(infoType)
 
-                if (idx === -1) {
-                    return [infoType, null]
-                }
+        try {
+            const info = Object.fromEntries(
+                (Object.keys(infoTypes) as Array<keyof typeof infoTypes>).map(infoType => {
+                    const idx = infoTokens.indexOf(infoType)
 
-                let value = null
-
-                if (infoType === "score") {
-                    const cp = infoTokens[idx + 1] === "cp"
-                    if (!cp) {
+                    if (idx === -1) {
                         return [infoType, null]
                     }
-                    value = infoTokens[idx + 2]
-                } else if (infoType === "pv") {
-                    const after = infoTokens.splice(idx + 1)
-                    const typeIdx = after.findIndex(tk => (tk in infoTypes))
-                    const endIdx = typeIdx === -1 ? infoTokens.length - 1 : typeIdx
-                    value = infoTokens.splice(idx + 1, endIdx)
-                } else {
-                    value = infoTokens[idx + 1]
-                }
 
-                const parse = infoTypes[infoType].safeParse(value)
+                    let value = null
 
-                return [infoType, parse.success ? parse.data : null]
-            })
-        ) as InfoResult as UCIInfo
+                    if (infoType === "score") {
+                        const cp = infoTokens[idx + 1] === "cp"
+                        if (!cp) {
+                            return [infoType, null]
+                        }
+                        value = infoTokens[idx + 2]
+                    } else if (infoType === "pv") {
+                        const after = infoTokens.splice(idx + 1)
+                        const typeIdx = after.findIndex(tk => (tk in infoTypes))
+                        const endIdx = typeIdx === -1 ? infoTokens.length - 1 : typeIdx
+                        value = infoTokens.splice(idx + 1, endIdx)
+                    } else {
+                        value = infoTokens[idx + 1]
+                    }
 
-        this.infos.push(info)
+                    const parse = infoTypes[infoType].safeParse(value)
 
-        const msg = { type: 'Analysis', info }
-        this.sendMessage(msg)
+                    return [infoType, parse.success ? parse.data : null]
+                })
+            ) as InfoResult as UCIInfo
+
+            this.infos.push(info)
+
+            this.sendResponse(AnalysisResponseType.INFO, info)
+        } catch (error) {
+            console.error(error)
+            this.sendResponse(AnalysisResponseType.ERROR)
+        }
     }
 
     end = (): boolean => {
@@ -207,7 +237,7 @@ export class AnalysisEngine {
     }
 }
 
-type GameState = {
+export type GameState = {
     moves: string[],
     turn: Color,
     fen: string,
@@ -227,16 +257,30 @@ type GameState = {
     }
 }
 
+export enum GameResponseType {
+    ACK = "ack",
+    ENGINE_MOVE = "engine move",
+    TIMEOUT = "timeout",
+    ENGINE_TIMEOUT = "engine timeout",
+    ERROR = "error"
+}
+
+export type GameResponse = {
+    type: GameResponseType,
+    state?: GameState
+}
+
 export class Game {
-    private engine: UCIEngine
+    private readonly engine: UCIEngine
     private readonly sideTimes: SideTimes
     private readonly incTimes: IncTimes
     private lastMoveTime: number = Date.now()
-    private chessClient = new Chess()
-    private engineColor: Color
-    private sendMessage: (msg: any) => void
+    private readonly chessClient = new Chess()
+    private readonly engineColor: Color
+    private readonly userColor: Color
+    private readonly sendMessage: (msg: GameResponse) => void
 
-    constructor(times: GameTime, engineColor: Color, sendMessage: (msg: any) => void) {
+    constructor(times: GameTime, engineColor: Color, sendMessage: (msg: GameResponse) => void) {
         if (!this.validGameTime(times)) {
             throw Error("Invalid game times")
         }
@@ -244,6 +288,7 @@ export class Game {
         this.sideTimes = times.sides as SideTimes
         this.incTimes = times.inc as IncTimes
         this.engineColor = engineColor
+        this.userColor = engineColor === "w" ? "b" : "w"
         this.engine = new UCIEngine(this.parseBestMove)
         this.sendMessage = sendMessage
 
@@ -253,13 +298,26 @@ export class Game {
         }
     }
 
+    dispose() {
+        this.engine.killProcess()
+    }
+
+    private sendResponse = (type: GameResponseType) => {
+        const state = this.state()
+
+        this.sendMessage({
+            type,
+            state
+        })
+    }
+
     // Ensure game times are valid for playing
     private validGameTime = (times: GameTime): boolean => {
         const timeSchema = z.coerce.number().int().min(MIN_SIDE_TIME_MS).max(MAX_SIDE_TIME_MS) 
         const incSchema = z.coerce.number().int().min(MIN_INC_TIME_MS).max(MAX_INC_TIME_MS)
         const gameTimeSchema = z.object({
-            wtime: timeSchema, btime: timeSchema,
-            winc: incSchema, binc: incSchema
+            sides: z.object({ w: timeSchema, b: timeSchema }),
+            inc: z.object({ w: incSchema, b: incSchema })
         })
 
         const parse = gameTimeSchema.safeParse(times)
@@ -268,39 +326,51 @@ export class Game {
     }
 
     private generateMove = async () => {
-        if (this.chessClient.turn() !== this.engineColor) {
-            return
+        try {
+            if (this.chessClient.turn() !== this.engineColor) {
+                throw Error()
+            }
+            // Ensure engine is ready for correct start time
+            await waitUntil(
+                () => this.engine.hasStarted(),
+                { timeout: 5000, intervalBetweenAttempts: 100 }
+            )
+
+            this.lastMoveTime = Date.now()
+
+            this.engine.generateMove(this.sideTimes, this.incTimes)
+        } catch (error) {
+            console.error(error)
+            this.sendResponse(GameResponseType.ERROR)
         }
-        // Ensure engine is ready for correct start time
-        await waitUntil(
-            () => this.engine.hasStarted(),
-            { timeout: 5000, intervalBetweenAttempts: 100 }
-        )
-
-        this.lastMoveTime = Date.now()
-
-        this.engine.generateMove(this.sideTimes, this.incTimes)
     }
 
     private parseBestMove = (tokens: string[]) => {
-        const bestMoveIdx = tokens.indexOf(ResponseType.BESTMOVE)
-        const bestmove = tokens[bestMoveIdx]
-
-        if (!bestmove) {
-            return
-        }
-
         try {
+            if (this.chessClient.turn() !== this.engineColor) {
+                throw Error()
+            }
+
+            const bestMoveIdx = tokens.indexOf(ResponseType.BESTMOVE)
+            const bestmove = tokens[bestMoveIdx + 1]
+
+            if (bestMoveIdx === -1 || !bestmove) {
+                return
+            }
+
             const move = this.chessClient.move(bestmove)
             this.chessClient.undo()
 
-            const msg = { type: 'move', move }
-            this.sendMessage(msg)
-
             this.moveTurn(move as Move)
+
+            this.sendResponse(GameResponseType.ENGINE_MOVE)
         } catch (error) {
-            this.sendMessage({ error })
             console.error(error)
+            if (error === GameResponseType.TIMEOUT) {
+                return this.sendResponse(GameResponseType.ENGINE_TIMEOUT)
+            }
+
+            this.sendResponse(GameResponseType.ERROR)
         }
     }
 
@@ -314,12 +384,10 @@ export class Game {
         const timeLeft = this.sideTimes[turn]
 
         if (timeLeft <= 0) {
-            // End game
-            return false
+            throw Error(GameResponseType.TIMEOUT)
         }
 
         this.sideTimes[turn] += this.incTimes[turn]
-        return true
     }
 
     private moveTurn = (move: Move) => {
@@ -329,22 +397,31 @@ export class Game {
     }
 
     inputMove = (move: string) => {
-        if (this.chessClient.turn() === this.engineColor) {
-            throw Error("It is not the user's turn")
+        try {
+            if (this.chessClient.turn() !== this.userColor) {
+                throw Error("It is not the user's turn")
+            }
+
+            const moveObj = this.chessClient.move(move)
+            this.chessClient.undo()
+            this.moveTurn(moveObj)   
+
+            if (!this.chessClient.isGameOver()) {
+                const fen = this.chessClient.fen()
+
+                this.engine.setPosition(fen)
+                this.generateMove()
+            }
+
+            this.sendResponse(GameResponseType.ACK)
+        } catch (error) {
+            console.error(error)
+            if (error === GameResponseType.TIMEOUT) {
+                return this.sendResponse(GameResponseType.TIMEOUT)
+            }
+            this.sendResponse(GameResponseType.ERROR)
         }
-        
-        const moveObj = this.chessClient.move(move)
-        this.chessClient.undo()
-        this.moveTurn(moveObj)   
-
-        if (this.chessClient.isGameOver()) {
-            return
-        }
-
-        const fen = this.chessClient.fen()
-
-        this.engine.setPosition(fen)
-        this.generateMove()
+               
     }
 
     end = (): boolean => {
@@ -372,7 +449,7 @@ export class Game {
         }
 
         return {
-            moves: this.chessClient.moves(), 
+            moves: this.chessClient.history(),
             turn: this.chessClient.turn(), 
             fen: this.chessClient.fen(),
             engineColor: this.engineColor,
@@ -484,6 +561,10 @@ export class UCIEngine {
         this.engineWrite(`position fen ${fen}`)
     }
 
+    getPosition = () => {
+        this.engineWrite('d')
+    }
+
     generateMove = (sideTimes: SideTimes, incTimes: IncTimes) => {
         const moveCommand = `go wtime ${sideTimes.w} btime ${sideTimes.b} winc ${incTimes.w} binc ${incTimes.b}`
 
@@ -502,18 +583,6 @@ export class UCIEngine {
 
     stopAnalysis() {
         this.engineWrite("stop")
-    }
-
-    resetProcess(): boolean {
-        console.log("Resetting Process.")
-        const success = this.killProcess()
-        if (!success) 
-            return false
-
-        this.childProcess = spawn(EXE_PATH)
-        this.startProcess()
-
-        return true
     }
 
     // Kill the chess engine process

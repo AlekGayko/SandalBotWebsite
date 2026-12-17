@@ -7,14 +7,16 @@ import { createGameSession, getGameState, makeGameMove, deleteGameSession,
     hasGameSession, hasAnalysisSession, 
     type GameTime,
     gameTimeout,
-    analysisTimeout} from "./game.js"
+    analysisTimeout,
+    GameResponseType,
+    AnalysisResponseType} from "./game.js"
 
 type IdentifiedSocket = WebSocket & {
     connectionId: string
     isAlive: boolean
 }
 
-enum CMD_TYPE {
+export enum CMD_TYPE {
     GAME = "game",
     ANALYSIS = "analysis",
     PING = "ping"
@@ -96,11 +98,11 @@ wss.on('connection', (rawWs: WebSocket, req: http.IncomingMessage) => {
     })
 
     ws.on('message', (data: WebSocket.RawData, isBinary: boolean) => {
-        const sendMessage = (s: any) => { console.log(JSON.stringify(s)); ws.send(JSON.stringify(s)) }
+        const sendMessage = (s: any) => { ws.send(JSON.stringify(s)) }
         const sendUnknownCmd = () => sendMessage({ error: "unknown command" })
         const sendError = (err: any) => sendMessage({ error: err })
 
-        if (ws.readyState !== WebSocket.OPEN) {``
+        if (ws.readyState !== WebSocket.OPEN) {
             return
         }
 
@@ -163,7 +165,7 @@ wss.on('close', () => {
     clearInterval(heartbeatTimeout)
 })
 
-enum GAME_CMD {
+export enum GAME_CMD {
     START = "start",
     END = "end",
     GET = "get",
@@ -205,7 +207,11 @@ const executeGameCmd = (id: string, cmd: any, send: (msg: any) => void) => {
             createGameSession(id, userColor, times as GameTime, send)
             break
         case GAME_CMD.END:
-            deleteGameSession(id)
+            const success = deleteGameSession(id)
+            send(JSON.stringify({
+                type: success ? GameResponseType.ACK    
+                    : GameResponseType.ERROR
+            }))
             break
         case GAME_CMD.GET:
             getGameState(id)
@@ -223,7 +229,7 @@ const executeGameCmd = (id: string, cmd: any, send: (msg: any) => void) => {
     }
 }
 
-enum ANALYSIS_CMD {
+export enum ANALYSIS_CMD {
     START = "start",
     END = "end"
 }
@@ -249,7 +255,11 @@ const executeAnalysisCmd = (id: string, cmd: any, send: (msg: any) => void) => {
             startAnalysis(id, fen)
             break
         case ANALYSIS_CMD.END:
-            deleteAnalysisSession(id)
+            const success = deleteAnalysisSession(id)
+            send(JSON.stringify({
+                type: success ? AnalysisResponseType.ACK 
+                    : AnalysisResponseType.ERROR
+            }))
             break
     }
 }

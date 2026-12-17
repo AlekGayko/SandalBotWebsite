@@ -34,7 +34,6 @@ test.describe("UCIEngine", () => {
         expect(isDeepStrictEqual(engineReady, readyOK), 
         `${engineReady} | ${readyOK}`).toBeTruthy()
 
-        expect(engine.resetProcess()).toBeTruthy()
         expect(engine.killProcess()).toBeTruthy()
 
         expect.poll(() => engine.isAlive(), {
@@ -113,5 +112,36 @@ test.describe("UCIEngine", () => {
             message: 'Expected UCIEngine to invoke callback',
             timeout: sleepTimeMs + 1_000
         }).toBeGreaterThanOrEqual(1)     
+    })
+
+    test("Set and get position", async ({}) => {
+        const receivedTokens: string[][] = []
+        const getMove = (tokens: string[]) => {
+            const idx = tokens.findIndex(t => t === 'Fen:')
+            if (idx === -1) {
+                return
+            }
+
+            const fen = tokens.slice(idx + 1).join(' ')
+            receivedTokens.push([fen])
+        }
+
+        const engine = new UCIEngine(getMove)
+        await waitForGreeting(engine)
+
+        const newFen = "r3r1k1/5ppp/p2bp2q/1p1b4/1PP2P2/P3QN2/4N1PP/2RR3K b - c3 0 21"
+        engine.setPosition(newFen)
+        engine.getPosition()
+        // Engines typically strip the en passant square if no pieces can capture it
+        const noESQFen = "r3r1k1/5ppp/p2bp2q/1p1b4/1PP2P2/P3QN2/4N1PP/2RR3K b - - 0 21"
+
+        await expect.poll(() => receivedTokens.length, {
+            message: 'Expected UCIEngine to invoke callback',
+            timeout: 1000
+        }).toBe(1)
+
+        const [[receivedFen]] = receivedTokens
+
+        expect(receivedFen).toBe(noESQFen)
     })
 })

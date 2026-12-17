@@ -43,5 +43,7 @@ services:
       dockerfile: Dockerfile
       target: server_tests
     depends_on:
-      server:
+      nginx:
         condition: service_healthy
+    environment:
+      - NGINX_HTTPS_PORT=${NGINX_HTTPS_PORT}
