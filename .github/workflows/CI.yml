@@ -33,8 +33,8 @@ jobs:
     - name: Backend tests
       run: >
         docker compose --env-file test.env
-        up --exit-code-from server_unit_tests
-        server_unit_tests
+        up --exit-code-from server_tests
+        server_tests
 
     - name: Upload backend E2E report
       uses: actions/upload-artifact@v4
