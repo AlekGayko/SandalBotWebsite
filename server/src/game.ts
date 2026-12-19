@@ -234,7 +234,12 @@ export class AnalysisEngine {
                     return [infoType, parse.success ? parse.data : null]
                 })
             ) as InfoResult as UCIInfo
+            const isNullValues = Object.values(info).some(v => v === null)
 
+            if (isNullValues) {
+                return
+            }
+            
             this.infos.push(info)
 
             this.sendResponse(AnalysisResponseType.INFO, info)
