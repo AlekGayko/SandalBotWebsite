@@ -110,7 +110,6 @@ wss.on('connection', (rawWs: WebSocket, req: http.IncomingMessage) => {
 
     ws.on('message', (data: WebSocket.RawData, isBinary: boolean) => {
         const sendMessage = (s: any) => { 
-            //console.log('returning: ', s)
             ws.send(JSON.stringify(s)) 
         }
         const sendUnknownCmd = () => sendMessage({ type: "error", error: "unknown command" })

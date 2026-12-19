@@ -1,11 +1,11 @@
 import React from "react";
 
-function GameOverDialogue(props) {
-    if (!props.result) {
+function GameOverDialogue({ result }) {
+    if (!result) {
         return;
     }
 
-    const { type, winningSide, losingSide, botWon } = props.result;
+    const { type, winningSide, losingSide, botWon } = result;
     
     const style = { color: botWon ? "red" : "green"};
 

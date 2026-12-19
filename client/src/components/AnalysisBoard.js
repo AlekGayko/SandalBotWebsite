@@ -152,6 +152,7 @@ export const AnalysisBoard = ({}) => {
         try {
             const startMsg = { type: "analysis", cmd: "start", fen: game.fen() }
             const endMsg = { type: "analysis", cmd: "end" }
+            console.log(startMsg)
             sendMessage(endMsg)
             sendMessage(startMsg)
         } catch (error) {

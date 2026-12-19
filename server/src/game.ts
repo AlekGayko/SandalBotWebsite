@@ -171,7 +171,6 @@ export class AnalysisEngine {
     }
 
     private parseInfo = (str: string) => {
-        console.log(str)
         const infoChars = str.substring(0, ResponseType.INFO.length)
 
         if (infoChars !== ResponseType.INFO) {

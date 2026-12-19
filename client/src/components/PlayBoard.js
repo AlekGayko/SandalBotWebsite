@@ -102,7 +102,9 @@ const MoveList = ({ game, fen, setFen, quitGame, back }) => {
 }
 
 const Time = ({ time, side, turn, gameOver }) => {
-    const formattedTime = Math.floor(time / 60) + ":" + (time % 60 < 10 ? "0" + time % 60 : time % 60)
+    const timeSeconds = Math.floor(time / 1000)
+    const formattedTime = Math.floor(timeSeconds / 60) + ":" 
+        + (timeSeconds % 60 < 10 ? "0" + timeSeconds % 60 : timeSeconds % 60)
     const cssColor = side === "w" ? "white": "black"
     const cssOppColor = side === "b" ? "white": "black"
     const timeStyle = { 
@@ -118,7 +120,7 @@ const Time = ({ time, side, turn, gameOver }) => {
 }
 
 export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
-    const timeSeconds = time * 60
+    const timeMs = time * 60 * 1000
     const [game, setGame] = useState(new Chess())
     const [fen, setFen] = useState((new Chess()).fen())
     const [showPromotionDialog, setShowPromotionDialog] = useState(false)
@@ -128,7 +130,7 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
     const [promotionToSquare, setPromotionToSquare] = useState(null)
     const [leftClickedSquare, setLeftClickedSquare] = useState(null)
     const [rightClickedSquares, setRightClickedSquares] = useState({})
-    const [times, setTimes] = useState({ w: timeSeconds, b: timeSeconds })
+    const [times, setTimes] = useState({ w: timeMs, b: timeMs })
 
     const [gameOver, setGameOver] = useState(false)
     const [result, setResult] = useState(null)
@@ -140,7 +142,7 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
             userColor: userColor,
             fen: game.fen(),
             times: {
-                sides: { w: timeSeconds * 1000, b: timeSeconds * 1000 },
+                sides: { w: timeMs, b: timeMs },
                 inc: { w: increment * 1000, b: increment * 1000 }
             }
         }
@@ -158,20 +160,14 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
                     
                     const { times: ackTimes } = ackState
 
-                    setTimes({
-                        w: Math.trunc(ackTimes.sides.w / 1000),
-                        b: Math.trunc(ackTimes.sides.b / 1000)
-                    })
+                    setTimes(ackTimes.sides)
                     break
                 case "engine move":
                     const { state: engineState } = jsonMsg
                     const { times, moves } = engineState
                     const newMove = moves.pop()
 
-                    setTimes({
-                        w: Math.trunc(times.sides.w / 1000),
-                        b: Math.trunc(times.sides.b / 1000)
-                    })
+                    setTimes(times.sides)
                     makeMove(newMove)
                     break
             }
@@ -196,6 +192,7 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
     useEffect(() => {
         const intervalId = setInterval(() => {
             if (gameOverRef.current) {
+                clearInterval(intervalId)
                 return
             }
 
@@ -205,21 +202,19 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
                 const currSideTime = prevTimes[color]
 
                 if (currSideTime <= 0) {
-                    if (!gameOver.currSideTime) {
-                        const winningSide = color === "b" ? "White" : "Black"
-                        const losingSide = winningSide === "White" ? "Black" : "White"
-                        const botWon = !isBotTurn()
+                    const winningSide = color === "b" ? "White" : "Black"
+                    const losingSide = winningSide === "White" ? "Black" : "White"
+                    const botWon = !isBotTurn()
 
-                        quitGame()
+                    quitGame()
 
-                        setGameOver(true)
-                        setResult({
-                            type: "TimeOut",
-                            winningSide: winningSide,
-                            losingSide: losingSide,
-                            botWon: botWon
-                        })
-                    }
+                    setGameOver(true)
+                    setResult({
+                        type: "TimeOut",
+                        winningSide: winningSide,
+                        losingSide: losingSide,
+                        botWon: botWon
+                    })
 
                     clearInterval(intervalId)
                     return prevTimes
@@ -227,7 +222,7 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
 
                 return {
                     ...prevTimes,
-                    [color]: currSideTime - 1
+                    [color]: currSideTime - 1000
                 }
             })
         }, 1000)
@@ -240,7 +235,7 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
         logResult()
     }, [game])
 
-    const isBotTurn = () => game.turn() !== userColor
+    const isBotTurn = () => gameRef.current.turn() !== userColor
     
     const incrementTime = () => {
         if (gameOver) {
