@@ -1,0 +1,79 @@
+services:
+  nginx:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: nginx
+    depends_on:
+      server:
+        condition: service_healthy
+    ports:
+      - ${NGINX_HOST_HTTPS_PORT}:${NGINX_HTTPS_PORT}
+    volumes:
+      - ./secrets/ssl:/etc/letsencrypt/live/ssl:ro
+    environment:
+      - DOMAIN_NAME=localhost
+      - NGINX_HTTP_PORT=${NGINX_HTTP_PORT}
+      - NGINX_HOST_HTTP_PORT=${NGINX_HOST_HTTP_PORT}
+      - NGINX_HTTPS_PORT=${NGINX_HTTPS_PORT}
+      - NGINX_HOST_HTTPS_PORT=${NGINX_HOST_HTTPS_PORT}
+      - WS_HTTP_PORT=${WS_HTTP_PORT}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:${NGINX_HTTP_PORT}/ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: server
+    environment:
+      - WS_HTTP_PORT=${WS_HTTP_PORT}
+    healthcheck:
+      test: ["CMD-SHELL", "websocat -E ws://localhost:${WS_HTTP_PORT}"]
+      interval: 15s
+      timeout: 5s
+      retries: 1
+      start_period: 5s
+
+  server_tests:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: server_tests
+    depends_on:
+      nginx:
+        condition: service_healthy
+    volumes:
+      - ./server/playwright-report:/app/playwright-report:rw
+    environment:
+      - NGINX_HTTPS_PORT=${NGINX_HTTPS_PORT}
+
+  frontend_dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: frontend_dev
+    ports:
+      - 3000:3000
+    depends_on:
+      nginx:
+        condition: service_healthy
+    volumes:
+      - ./client/src:/app/src
+      - ./client/public:/app/public
+      - ./client/package.json:/app/package.json
+      - ./client/package-lock.json:/app/package-lock
+    environment:
+      - DOMAIN_NAME
+      - NODE_ENV=development
+      - WATCHPACK_POLLING=true
+      - CHOKIDAR_USEPOLLING=true
+      - CHOKIDAR_INTERVAL=100
+
+volumes:
+  frontend_node_modules:

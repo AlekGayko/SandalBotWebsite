@@ -20,7 +20,7 @@ class LichessGames extends Component {
 
         let data = pgns;
         let lines = data.trim().split("\n");
-        console.log(pgns);
+
         for (let line of lines) {
             if (line.length === 0) {
                 continue;
@@ -47,7 +47,7 @@ class LichessGames extends Component {
             })
         })
         .catch(error => {
-            console.log(error);
+            console.error(error);
         })
     }
 

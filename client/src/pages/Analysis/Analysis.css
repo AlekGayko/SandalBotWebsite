@@ -72,7 +72,7 @@ main {
 }
 
 .evalBar {
-    background-color: black;
+    background-color: white;
     width: 2rem;
     height: 100%;
     border-radius: 5px;
@@ -80,7 +80,7 @@ main {
 }
 
 .evalBar > div {
-    background-color: white;
+    background-color: black;
     transition: height 0.5s ease-in-out;
     border-radius: 5px 5px 0 0;
     height: 50%;
