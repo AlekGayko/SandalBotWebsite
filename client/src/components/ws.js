@@ -34,7 +34,7 @@ export const useChessSocket = (initMessage, onMessage) => {
 
         socket.onclose = () => {
             setIsConnected(false)
-            console.error('Socket Closed.')
+            console.log('Socket Closed.')
         }
 
         return () => {
@@ -52,7 +52,7 @@ export const useChessSocket = (initMessage, onMessage) => {
     }
 
     const reconnect = () => {
-        console.log('reconnecting...')
+        console.log('Reconnecting...')
         setReconnectAttempt((prev) => prev + 1)
     }
     

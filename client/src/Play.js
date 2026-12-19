@@ -18,7 +18,6 @@ class Play extends Component {
     }
 
     submit = (inputs) => {
-        console.log(inputs);
         let firstMove = null;
         if (inputs.side === "white-black") {
             firstMove = Math.random() < 0.5 ? "w" : "b";

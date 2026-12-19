@@ -1,13 +1,24 @@
-import React, { useEffect, useState } from "react"
+import React, { useEffect, useRef, useState } from "react"
 import { Chessboard } from "react-chessboard"
 import { Chess } from "chess.js"
 import GameOverDialogue from "./GameOverDialogue"
 import { useChessSocket } from "./ws"
 
 const MoveList = ({ game, fen, setFen, quitGame, back }) => {
-    const { moveIndex, setMoveIndex } = useState(0)
-    const { visualGame, setVisualGame } = useState((new Chess()).loadPgn(game.pgn()))
+    const [moves, setMoves] = useState([])
+    const [visualGame, setVisualGame] = useState(new Chess())
+    const [fillerSquares, setFillerSquares] = useState([])
     const movesRef = React.createRef()
+
+    useEffect(() => {
+        visualGame.loadPgn(game.pgn())
+        setMoves(game.history())
+        setFillerSquares(generateFillerSquares(game.history()))
+    }, [game])
+
+    useEffect(() => {
+        scrollToBottom()
+    }, [fillerSquares])
 
     const scrollToBottom = () => {
         if (movesRef.current) {
@@ -15,54 +26,46 @@ const MoveList = ({ game, fen, setFen, quitGame, back }) => {
         }
     }
 
-    const moves = () => game.history()
-
     const goBack = () => {
+        const moveIndex = visualGame.history().length - 1
+
+        if (moveIndex === -1)
+            return
+
         visualGame.undo()
-
-        if (moveIndex === 0) {
-            return false
-        }
-
-        setMoveIndex(Math.max(moveIndex - 1, 0))
-
         setFen(visualGame.fen())
-
-        return true
     }
 
     const goForward = () => {
-        const moves = moves()
-        const maxIndex = moves.length
-        if (moveIndex >= maxIndex) {
-            return false
-        }
+        const moveIndex = visualGame.history().length
+
+        if (visualGame.history().length === moves.length)
+            return
 
         visualGame.move(moves[moveIndex])
-        
-        setMoveIndex(Math.min(moveIndex + 1, maxIndex))
         setFen(visualGame.fen())
-
-        return true
     }
 
     const goToStart = () => {
-        while (goBack());
+        while (visualGame.history().length)
+            goBack()
     }
 
     const goToEnd = () => {
-        while (goForward());
+        while (visualGame.history().length !== moves.length)
+            goForward()
     }
 
-    scrollToBottom()
-
-    let fillerSquares = []
-    if (moves().length < 12 * 2) {
-        for (let i = 0; i < (12 * 2 - moves().length); i++) {
+    const generateFillerSquares = (newMoves) => {
+        let fillerSquares = []
+        if (newMoves.length < 12 * 2) {
+            for (let i = 0; i < (12 * 2 - newMoves.length); i++) {
+                fillerSquares.push(0)
+            }
+        } else if (newMoves.length % 2 === 1) {
             fillerSquares.push(0)
         }
-    } else if (moves().length % 2 === 1) {
-        fillerSquares.push(0)
+        return fillerSquares
     }
 
     return (
@@ -73,9 +76,9 @@ const MoveList = ({ game, fen, setFen, quitGame, back }) => {
             <div className="moves">
                 <div className="moveList" ref={movesRef}>
                     {
-                        moves().map((move, key) => {
+                        moves.map((move, key) => {
                             let style = {}
-                            if (key === moveIndex - 1) {
+                            if (key === visualGame.history().length - 1) {
                                 style = {backgroundColor: "rgb(136, 136, 136)"}
                             }
                             return <div key={key} className="move" style={style}>{move}</div>
@@ -83,7 +86,7 @@ const MoveList = ({ game, fen, setFen, quitGame, back }) => {
                     }
                     {
                         fillerSquares.map((element, index) => (
-                            <div key={index} className="move"></div>
+                            <div key={visualGame.history().length + index} className="move"></div>
                         ))
                     }
                 </div>
@@ -98,7 +101,24 @@ const MoveList = ({ game, fen, setFen, quitGame, back }) => {
     )
 }
 
+const Time = ({ time, side, turn, gameOver }) => {
+    const formattedTime = Math.floor(time / 60) + ":" + (time % 60 < 10 ? "0" + time % 60 : time % 60)
+    const cssColor = side === "w" ? "white": "black"
+    const cssOppColor = side === "b" ? "white": "black"
+    const timeStyle = { 
+        backgroundColor: turn === side && !gameOver ? cssColor : "grey",
+        color: turn === side && !gameOver ? cssOppColor : cssColor
+    }
+    
+    return (
+        <div className="timer" style={timeStyle}>
+            {formattedTime}
+        </div>
+    )
+}
+
 export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
+    const timeSeconds = time * 60
     const [game, setGame] = useState(new Chess())
     const [fen, setFen] = useState((new Chess()).fen())
     const [showPromotionDialog, setShowPromotionDialog] = useState(false)
@@ -107,15 +127,11 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
 
     const [promotionToSquare, setPromotionToSquare] = useState(null)
     const [leftClickedSquare, setLeftClickedSquare] = useState(null)
-    const [rightClickedSquares, setRightClickedSquares] = useState(null)
-    const [times, setTimes] = useState({ w: time, b: time })
+    const [rightClickedSquares, setRightClickedSquares] = useState({})
+    const [times, setTimes] = useState({ w: timeSeconds, b: timeSeconds })
 
     const [gameOver, setGameOver] = useState(false)
     const [result, setResult] = useState(null)
-    
-    const socketUrl = `wss://localhost/ws/`
-    const [socket, setSocket] = useState(createSocket())
-    const [gameRunning, setGameRunning] = useState(false)
 
     const gameStartMsg = {
         type: 'game',
@@ -124,27 +140,38 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
             userColor: userColor,
             fen: game.fen(),
             times: {
-                sides: { w: time * 1000, b: time * 1000 },
+                sides: { w: timeSeconds * 1000, b: timeSeconds * 1000 },
                 inc: { w: increment * 1000, b: increment * 1000 }
             }
         }
     }
 
-    const { isConnected, sendMessage } = useChessSocket(gameStartMsg, (event) => {
+    const { isConnected, sendMessage, reconnect } = useChessSocket(gameStartMsg, (event) => {
         try {
             const jsonMsg = JSON.parse(event.data)
-            console.log('Message Received', jsonMsg)
 
             switch (jsonMsg.type) {
                 case "ack":
-                    if (!gameRunning) {
-                        setGameRunning(true)
-                    }
+                    const { state: ackState } = jsonMsg
+                    if (!ackState)
+                        break
+                    
+                    const { times: ackTimes } = ackState
+
+                    setTimes({
+                        w: Math.trunc(ackTimes.sides.w / 1000),
+                        b: Math.trunc(ackTimes.sides.b / 1000)
+                    })
                     break
                 case "engine move":
-                    const { state } = jsonMsg
-                    const newMove = state.moves.pop()
+                    const { state: engineState } = jsonMsg
+                    const { times, moves } = engineState
+                    const newMove = moves.pop()
 
+                    setTimes({
+                        w: Math.trunc(times.sides.w / 1000),
+                        b: Math.trunc(times.sides.b / 1000)
+                    })
                     makeMove(newMove)
                     break
             }
@@ -153,56 +180,65 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
         }
     })
 
+    useEffect(() => {
+        setFen(game.fen())
+    }, [game])
 
     useEffect(() => {
-        if (socket.readyState === socket.CLOSED) {
-            setGame(new Chess())
-            setSocket(createSocket())
-        }
-    }, [socket.readyState])
+        setGameOver()
+    }, [isConnected])
+
+    const gameRef = useRef(game)
+    gameRef.current = game
+    const gameOverRef = useRef(gameOver)
+    gameOverRef.current = gameOver
 
     useEffect(() => {
-        if (gameRunning) {
-            return
-        }
         const intervalId = setInterval(() => {
-            if (gameOver) {
+            if (gameOverRef.current) {
                 return
             }
 
-            const color = game.turn()
-            const currSideTime = times[color]
+            const color = gameRef.current.turn()
 
-            if (currSideTime <= 0) {
-                if (!gameOver) {
-                    const winningSide = color === "b" ? "White" : "Black"
-                    const losingSide = winningSide === "White" ? "Black" : "White"
-                    const botWon = !isBotTurn()
+            setTimes((prevTimes) => {
+                const currSideTime = prevTimes[color]
 
-                    quitGame()
+                if (currSideTime <= 0) {
+                    if (!gameOver.currSideTime) {
+                        const winningSide = color === "b" ? "White" : "Black"
+                        const losingSide = winningSide === "White" ? "Black" : "White"
+                        const botWon = !isBotTurn()
 
-                    setGameOver(true)
-                    setResult({
-                        type: "TimeOut",
-                        winningSide: winningSide,
-                        losingSide: losingSide,
-                        botWon: botWon
-                    })
+                        quitGame()
+
+                        setGameOver(true)
+                        setResult({
+                            type: "TimeOut",
+                            winningSide: winningSide,
+                            losingSide: losingSide,
+                            botWon: botWon
+                        })
+                    }
+
+                    clearInterval(intervalId)
+                    return prevTimes
                 }
 
-                clearInterval(intervalId)
-                return
-            }
-
-            setTimes({
-                ...times,
-                [color]: Math.max(times[color] - 1, 0)
+                return {
+                    ...prevTimes,
+                    [color]: currSideTime - 1
+                }
             })
         }, 1000)
 
         // Cleanup function stops the interval on unmount or before re-running
         return () => clearInterval(intervalId)
-    }, [gameRunning])
+    }, [])
+
+    useEffect(() => {
+        logResult()
+    }, [game])
 
     const isBotTurn = () => game.turn() !== userColor
     
@@ -222,75 +258,11 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
         })
     }
 
-    const createSocket = () => {
-        const socket = new WebSocket(socketUrl)
-
-        socket.onopen = () => {
-            console.log('Socket Connected.')
-            const initMsg = {
-                type: 'game',
-                cmd: 'start',
-                gameInfo: {
-                    userColor: userColor,
-                    fen: game.fen(),
-                    times: {
-                        sides: { w: time * 1000, b: time * 1000 },
-                        inc: { w: increment * 1000, b: increment * 1000 }
-                    }
-                }
-            }
-            socketSend(initMsg)
-        }
-
-        socket.onmessage = (event) => {
-            try {
-                const jsonMsg = JSON.parse(event.data)
-                console.log('Message Received', jsonMsg)
-
-                switch (jsonMsg.type) {
-                    case "ack":
-                        if (!gameRunning) {
-                            setGameRunning(true)
-                        }
-                        break
-                    case "engine move":
-                        const { state } = jsonMsg
-                        const newMove = state.moves.pop()
-
-                        makeMove(newMove)
-                        break
-                }
-            } catch (error) {
-                console.error(error)
-            }
-        }
-
-        socket.onerror = (error) => {
-            console.error(error)
-        }
-
-        socket.onclose = () => {
-            console.error('Socket Closed.')
-        }
-
-        return socket
-    }
-
-    const socketSend = (obj) => {
-        if (socket.readyState !== socket.OPEN) {
-            return
-        }
-
-        const str = JSON.stringify(obj)
-        socket.send(str)
-    }
-
     const quitGame = async () => {
         try {
             setGameOver(true)
-            const msg = { type: "game", cmd: "quit" }
-            socketSend(msg)
-            socket.close()
+            const msg = { type: "game", cmd: "end" }
+            sendMessage(msg)
         } catch (error) {
             console.error(error)
         }
@@ -300,22 +272,21 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
         incrementTime()
 
         if (game.turn() === userColor) {
-            socket.send(JSON.stringify({
+            sendMessage({
                 type: 'game',
                 cmd: 'makeMove',
                 move: move
-            }))
+            })
         }
 
-        game.move(move)
-        setFen(game.fen())
-
-        logResult()
-        console.log(move)
+        const tempGame = new Chess()
+        tempGame.loadPgn(game.pgn())
+        tempGame.move(move)
+        setGame(tempGame)
     }
 
     const logResult = () => {
-        if (!gameOver) {
+        if (!game.isGameOver()) {
             return
         }
 
@@ -376,7 +347,7 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
     }
 
     const onSquareClick = (square) => {
-        setRightClickedSquares(null)
+        setRightClickedSquares({})
 
         // If not users turn or game over
         if (gameOver || isBotTurn())
@@ -429,10 +400,11 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
     }
 
     const onSquareRightClick = (square) => {
-        const colour = "rgba(0, 0, 255, 0.4)"
+        const colour = "rgba(255, 73, 73, 0.62)"
+
         setRightClickedSquares({
             ...rightClickedSquares,
-            [square]: rightClickedSquares[square] && rightClickedSquares[square].backgroundColor === colour ? undefined : {
+            [square]: rightClickedSquares[square] && rightClickedSquares[square]?.backgroundColor === colour ? undefined : {
                 backgroundColor: colour
             }
         })
@@ -483,26 +455,15 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
         {}
     )
 
-    const whiteTime = Math.floor(times.w / 60) + ":" + (times.w % 60 < 10 ? "0" + times.w % 60 : times.w % 60)
-    const blackTime = Math.floor(times.b / 60) + ":" + (times.b % 60 < 10 ? "0" + times.b % 60 : times.b % 60)
-
-    const whiteTimeStyle = { 
-        backgroundColor: game.turn() === "w" && !gameOver ? "white" : "grey" 
-    }
-
-    const blackTimeStyle = { 
-        backgroundColor: game.turn() === "b" && !gameOver ? "black" : "grey", 
-        color: game.turn() === "b" && !gameOver ? "white" : "black"
-    }
     return (
         <div className="playContainer">
             <div className="boardContainerPlay">
-                <div className="timer" style={orientation === "w" ? blackTimeStyle : whiteTimeStyle}>{orientation === "w" ? blackTime : whiteTime}</div>
-                <Chessboard id="ClickToMove" position={fen} boardOrientation={orientation} arePiecesDraggable={false} onSquareClick={onSquareClick} 
+                <Time time={times[orientation === "w" ? "b" : "w"]} side={orientation === "w" ? "b" : "w"} gameOver={gameOver} turn={game.turn()} />
+                <Chessboard id="ClickToMove" position={fen} boardOrientation={orientation === "w" ? "white" : "black"} arePiecesDraggable={false} onSquareClick={onSquareClick} 
                     onSquareRightClick={onSquareRightClick} onPromotionPieceSelect={onPromotionPieceSelect} 
                     customSquareStyles={customSquareStyles} promotionToSquare={promotionToSquare} showPromotionDialog={showPromotionDialog} 
                 />
-                <div className="timer" style={orientation === "b" ? blackTimeStyle : whiteTimeStyle}>{orientation === "b" ? blackTime : whiteTime}</div>
+                <Time time={times[orientation]} side={orientation} gameOver={gameOver} turn={game.turn()} />
                 <div id="flipContainer">
                     <button id="flip" onClick={() => {setOrientation(orientation === "w" ? "b" : "w")}}><i className="fa-solid fa-retweet"></i></button>
                 </div>

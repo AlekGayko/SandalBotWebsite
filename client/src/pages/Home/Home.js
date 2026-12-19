@@ -17,7 +17,7 @@ class Home extends Component {
     async componentDidMount() {
         try {
             let response = await axios.get("https://lichess.org/api/user/SandalBot");
-            console.log(response);
+
             this.setState({
                 bulletRating: response.data.perfs.bullet.rating,
                 blitzRating: response.data.perfs.blitz.rating,
@@ -45,7 +45,7 @@ class Home extends Component {
             link.click();
             link.remove();
         } catch (err) {
-            console.log(err);
+            console.error(err);
         }
     }
 
