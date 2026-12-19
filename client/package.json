@@ -7,7 +7,7 @@
     "@chess-fu/fen-parser": "^1.1.4",
     "axios": "^1.7.9",
     "chess": "^1.2.2",
-    "chess.js": "^1.0.0-beta.8",
+    "chess.js": "^1.4.0",
     "cra-template": "1.2.0",
     "dotenv": "^16.4.7",
     "pgn-parser": "^2.2.0",

@@ -1,0 +1,60 @@
+import { useEffect, useRef, useState } from "react"
+
+const socketUrl = `wss://localhost/ws/`
+
+export const useChessSocket = (initMessage, onMessage) => {
+    const socketRef = useRef(null)
+    const onMessageRef = useRef(onMessage)
+
+    const [isConnected, setIsConnected] = useState(false)
+    const [reconnectAttempt, setReconnectAttempt] = useState(0)
+
+     useEffect(() => {
+        onMessageRef.current = onMessage;
+    }, [onMessage])
+
+    useEffect(() => {
+        const socket = new WebSocket(socketUrl)
+        socketRef.current = socket
+
+        socket.onopen = () => {
+            console.log('Socket Connected.')
+            setIsConnected(true)
+            sendMessage(initMessage)
+        }
+
+        socket.onmessage = (event) => {
+            onMessageRef.current(event)
+        } 
+
+        socket.onerror = (error) => {
+            setIsConnected(false)
+            console.error(error)
+        }
+
+        socket.onclose = () => {
+            setIsConnected(false)
+            console.error('Socket Closed.')
+        }
+
+        return () => {
+            socket.close()
+            socketRef.current = null
+        }
+    }, [reconnectAttempt])
+
+    const sendMessage = (msg) => {
+        const jsonStr = JSON.stringify(msg)
+
+        if (socketRef.current?.readyState === WebSocket.OPEN) {
+            socketRef.current.send(jsonStr)
+        }
+    }
+
+    const reconnect = () => {
+        console.log('reconnecting...')
+        setReconnectAttempt((prev) => prev + 1)
+    }
+    
+    return { isConnected, sendMessage, reconnect }
+}

@@ -32,8 +32,8 @@ const socketsByConnectionId = new Map<string, IdentifiedSocket>()
 
 gameServer.listen(port)
 
-const PING_INTERVAL_MS = 1000 * 15 // 30 seconds
-const IDLE_INTERVAL_MS = 1000 * 15 // 30 seconds
+const PING_INTERVAL_MS = 1000 * 15 // 15 seconds
+const IDLE_INTERVAL_MS = 1000 * 15 // 15 seconds
 
 const idleTimeout = setInterval(() => {
   wss.clients.forEach((client: WebSocket) => {
@@ -41,7 +41,7 @@ const idleTimeout = setInterval(() => {
         const ws = client as IdentifiedSocket
         const { connectionId: id } = ws
 
-        if (gameTimeout(id) || !getGameState(id)) {
+        if (gameTimeout(id)) {
             console.log('Closing game: ', id)
             if (gameTimeout(id)) {
                 console.log('timeout: ', id)

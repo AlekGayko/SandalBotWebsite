@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react"
 import { Chessboard } from "react-chessboard"
 import { Chess } from "chess.js"
 import GameOverDialogue from "./GameOverDialogue"
+import { useChessSocket } from "./ws"
 
 const MoveList = ({ game, fen, setFen, quitGame, back }) => {
     const { moveIndex, setMoveIndex } = useState(0)
@@ -98,22 +99,60 @@ const MoveList = ({ game, fen, setFen, quitGame, back }) => {
 }
 
 export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
-    const { game, setGame } = useState(new Chess())
-    const { fen, setFen } = useState((new Chess()).fen())
-    const { showPromotionDialog, setShowPromotionDialog } = useState(false)
-    const { orientation, setOrientation } = useState(userColor)
-    const { optionSquares, setOptionSquares } = useState(null)
+    const [game, setGame] = useState(new Chess())
+    const [fen, setFen] = useState((new Chess()).fen())
+    const [showPromotionDialog, setShowPromotionDialog] = useState(false)
+    const [orientation, setOrientation] = useState(userColor)
+    const [optionSquares, setOptionSquares] = useState(null)
 
-    const { promotionToSquare, setPromotionToSquare } = useState(null)
-    const { leftClickedSquare, setLeftClickedSquare } = useState(null)
-    const { rightClickedSquares, setRightClickedSquares } = useState(null)
-    const { times, setTimes } = useState({ w: time, b: time })
+    const [promotionToSquare, setPromotionToSquare] = useState(null)
+    const [leftClickedSquare, setLeftClickedSquare] = useState(null)
+    const [rightClickedSquares, setRightClickedSquares] = useState(null)
+    const [times, setTimes] = useState({ w: time, b: time })
 
-    const { gameOver, setGameOver } = useState(false)
-    const { result, setResult } = useState(null)
+    const [gameOver, setGameOver] = useState(false)
+    const [result, setResult] = useState(null)
     
     const socketUrl = `wss://localhost/ws/`
-    const { socket, setSocket } = useState(createSocket())
+    const [socket, setSocket] = useState(createSocket())
+    const [gameRunning, setGameRunning] = useState(false)
+
+    const gameStartMsg = {
+        type: 'game',
+        cmd: 'start',
+        gameInfo: {
+            userColor: userColor,
+            fen: game.fen(),
+            times: {
+                sides: { w: time * 1000, b: time * 1000 },
+                inc: { w: increment * 1000, b: increment * 1000 }
+            }
+        }
+    }
+
+    const { isConnected, sendMessage } = useChessSocket(gameStartMsg, (event) => {
+        try {
+            const jsonMsg = JSON.parse(event.data)
+            console.log('Message Received', jsonMsg)
+
+            switch (jsonMsg.type) {
+                case "ack":
+                    if (!gameRunning) {
+                        setGameRunning(true)
+                    }
+                    break
+                case "engine move":
+                    const { state } = jsonMsg
+                    const newMove = state.moves.pop()
+
+                    makeMove(newMove)
+                    break
+            }
+        } catch (error) {
+            console.error(error)
+        }
+    })
+
 
     useEffect(() => {
         if (socket.readyState === socket.CLOSED) {
@@ -123,6 +162,9 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
     }, [socket.readyState])
 
     useEffect(() => {
+        if (gameRunning) {
+            return
+        }
         const intervalId = setInterval(() => {
             if (gameOver) {
                 return
@@ -148,7 +190,7 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
                     })
                 }
 
-                clearInterval(interval)
+                clearInterval(intervalId)
                 return
             }
 
@@ -156,13 +198,11 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
                 ...times,
                 [color]: Math.max(times[color] - 1, 0)
             })
-
-            setCount((prevCount) => prevCount + 1)
         }, 1000)
 
         // Cleanup function stops the interval on unmount or before re-running
         return () => clearInterval(intervalId)
-    }, [])
+    }, [gameRunning])
 
     const isBotTurn = () => game.turn() !== userColor
     
@@ -200,8 +240,6 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
                 }
             }
             socketSend(initMsg)
-
-            interval = setInterval(countDown, 1000)
         }
 
         socket.onmessage = (event) => {
@@ -210,6 +248,11 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
                 console.log('Message Received', jsonMsg)
 
                 switch (jsonMsg.type) {
+                    case "ack":
+                        if (!gameRunning) {
+                            setGameRunning(true)
+                        }
+                        break
                     case "engine move":
                         const { state } = jsonMsg
                         const newMove = state.moves.pop()

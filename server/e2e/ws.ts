@@ -50,14 +50,10 @@ export const parseAnalysisResponse = (res: any): AnalysisResponse => {
         type: z.enum(Object.values(AnalysisResponseType)),
         info: z.object({
             depth: zPosInt,
-            seldepth: zPosInt.nullable(),
-            multipv: zPosInt.nullable(),
-            score: zInt.or(z.string().trim().min(1)),
-            nodes: zPosInt.nullable(),
-            nps: zPosInt.nullable(),
-            hashfull: zPosInt.nullable(),
-            tbhits: zPosInt.nullable(),
-            time: zPosInt.nullable(),
+            score: z.object({
+                type: z.enum(["cp", "mate"]),
+                value: zInt
+            }),
             pv: z.array(z.string().trim().min(1)).min(1)
         }).optional()
     })

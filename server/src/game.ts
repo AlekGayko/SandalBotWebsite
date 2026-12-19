@@ -105,14 +105,10 @@ export const gameTimeout = (id: string): boolean => {
 
 type UCIInfo = {
     depth: number
-    seldepth: number | null
-    multipv: number | null
-    score: number | string
-    nodes: number | bigint | null
-    nps: number | bigint | null
-    hashfull: number | null
-    tbhits: number | null
-    time: number | null
+    score: {
+        type: "cp" | "mate",
+        value: number
+    }
     pv: string[]
 }
 
@@ -120,14 +116,10 @@ const zInt = z.coerce.number().int()
 const zPosInt = zInt.min(0)
 const infoTypes = {
     depth: zPosInt,
-    seldepth: zPosInt.nullable(),
-    multipv: zPosInt.nullable(),
-    score: zInt.or(z.string().trim().min(1)),
-    nodes: zPosInt.nullable(),
-    nps: zPosInt.nullable(),
-    hashfull: zPosInt.nullable(),
-    tbhits: zPosInt.nullable(),
-    time: zPosInt.nullable(),
+    score: z.object({
+        type: z.enum(["cp", "mate"]),
+        value: zInt
+    }),
     pv: z.array(z.string().trim().min(1))
 }
 
@@ -179,6 +171,7 @@ export class AnalysisEngine {
     }
 
     private parseInfo = (str: string) => {
+        console.log(str)
         const infoChars = str.substring(0, ResponseType.INFO.length)
 
         if (infoChars !== ResponseType.INFO) {
@@ -215,14 +208,10 @@ export class AnalysisEngine {
                     let value = null
 
                     if (infoType === "score") {
-                        const cp = infoTokens[idx + 1] === "cp"
-                        if (!cp) {
-                            return [infoType, null]
-                        }
-                        value = infoTokens[idx + 2]
-                        if (value === "mate") {
-                            value = `mate ${infoTokens[idx + 3]}`
-                        }
+                        const scoreType = infoTokens[idx + 1]
+                        const scoreVal = infoTokens[idx + 2]
+
+                        return [infoType, { type: scoreType, value: scoreVal }]
                     } else if (infoType === "pv") {
                         const after = infoTokens.splice(idx + 1)
                         const typeIdx = after.findIndex(tk => (tk in infoTypes))
