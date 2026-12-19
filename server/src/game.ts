@@ -54,6 +54,14 @@ export const getGameState = (id: string): GameState | null => {
     return game?.state() || null
 }
 
+export const isGameOver = (id: string): boolean | null => {
+    const game = games.get(id)
+
+    if (!game)
+        return null
+    return game.state().result.isGameOver
+}
+
 export const hasGameSession = (id: string): boolean => games.has(id)
 export const hasAnalysisSession = (id: string): boolean => analyses.has(id)
 
@@ -442,9 +450,13 @@ export class Game {
 
     inputMove = async (move: string) => {
         try {
+            if (this.chessClient.isGameOver()) {
+                throw Error("Game is over")
+            }
+            
             await waitUntil(
                 () => this.ready,
-                { timeout: 500, intervalBetweenAttempts: 100 }
+                { timeout: 1000, intervalBetweenAttempts: 100 }
             )
 
             if (this.chessClient.turn() !== this.userColor) {

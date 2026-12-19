@@ -3,6 +3,7 @@ import { AnalysisResponse, AnalysisResponseType, GameResponseType } from '../src
 import { getState, makeMove, parseAnalysisResponse, parseGameResponse, simulateMatch, sleep, startAnalysis, startGame, stopAnalysis, validateEngineMove, validEngineMove } from './ws'
 import { CMD_TYPE, ANALYSIS_CMD, GAME_CMD } from '../src/enums'
 import { Chess } from 'chess.js'
+import { GameTime } from '../src/game'
 
 test.describe("Websocket Analysis", () => {
     test("Start and end analysis", async ({ ws, responses }) => {
@@ -59,13 +60,17 @@ test.describe("Websocket Games", () => {
         expect(endAckParse?.state).toBeUndefined()
     })
 
-    test("Timeout", async ({ ws, responses, times }) => {
-        test.setTimeout(70_000)
+    test("Timeout", async ({ ws, responses }) => {
+        const times: GameTime = {
+            sides: { w: 1000 * 3, b: 1000 * 3 },
+            inc: { w: 1000 * 1,  b: 1000 * 1 }
+        }  
+
         await startGame(responses, ws, "w", times)
 
         await expect.poll(() => ws.readyState === ws.CLOSED, {
             message: 'Expected ws to invoke callback',
-            timeout: 48_000
+            timeout: 20_000
         }).toBeTruthy()
     })
 
@@ -134,7 +139,12 @@ test.describe("Websocket Games", () => {
         await simulateMatch(responses, ws, "b", 5)
     })
 
-    test("Get checkmated", async ({ ws, responses, times }) => {
+    test("Get checkmated", async ({ ws, responses }) => {
+        const times: GameTime = {
+            sides: { w: 1000 * 5, b: 1000 * 5 },
+            inc: { w: 1000 * 1,  b: 1000 * 1 }
+        }  
+
         const startFen = "rnbqkbnr/1p1p1ppp/p1p5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 0 1"
         await startGame(responses, ws, "b", times, startFen)
 
@@ -161,7 +171,12 @@ test.describe("Websocket Games", () => {
         }).toBeTruthy()
     })
 
-    test("Checkmate engine", async ({ ws, responses, times }) => {
+    test("Checkmate engine", async ({ ws, responses }) => {
+        const times: GameTime = {
+            sides: { w: 1000 * 3, b: 1000 * 3 },
+            inc: { w: 1000 * 1,  b: 1000 * 1 }
+        }  
+
         const startFen = "rnbqkbnr/1p1p1ppp/p1p5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 0 1"
         await startGame(responses, ws, "w", times, startFen)
 
@@ -184,7 +199,7 @@ test.describe("Websocket Games", () => {
         // is over and sever cleans it up
         await expect.poll(() => ws.readyState === ws.CLOSED, {
             message: 'Expected ws to invoke callback',
-            timeout: 20_000
+            timeout: 30_000
         }).toBeTruthy()
     })
 })

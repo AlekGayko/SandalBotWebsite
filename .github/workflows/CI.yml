@@ -1,0 +1,51 @@
+name: CI Tests
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  backend-tests:
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: Generate SSL certs
+      run: |
+        mkdir -p secrets/ssl
+        openssl req -x509 -newkey rsa:4096 \
+          -keyout secrets/ssl/key.pem \
+          -out secrets/ssl/cert.pem \
+          -sha256 \
+          -days 365 \
+          -nodes \
+          -subj "/CN=localhost"
+
+    - name: Build services
+      run: >
+        docker compose --env-file test.env build nginx server server_tests
+    
+    - name: Backend tests
+      run: >
+        docker compose --env-file test.env
+        up --exit-code-from server_unit_tests
+        server_unit_tests
+
+    - name: Upload backend E2E report
+      uses: actions/upload-artifact@v4
+      if: ${{ !cancelled() }}
+      with:
+        name: playwright-report
+        path: server/playwright-report/
+        retention-days: 30
+
+    - name: Shutdown
+      if: always()
+      run: >
+        docker compose --env-file test.env
+        down --remove-orphans

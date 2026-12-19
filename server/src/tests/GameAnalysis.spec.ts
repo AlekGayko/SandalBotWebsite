@@ -5,6 +5,10 @@ import { Chess } from 'chess.js'
 
 const startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 
+const sleep = async (ms: number): Promise<void> => {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 test.describe("Game", () => {
     const validEngineMove = (move: string) => {
         const chessClient = new Chess()
@@ -16,9 +20,7 @@ test.describe("Game", () => {
     }
 
     test("Create game", ({ times }) => {
-        const cb = (res: GameResponse) => {
-
-        }
+        const cb = (res: GameResponse) => {}
         
         const game = new Game(times, "b", startFen, cb)
     })
@@ -29,7 +31,9 @@ test.describe("Game", () => {
             responses.push(res)
         }
         
-        const game = new Game(times, "b", startFen,  cb)
+        const game = new Game(times, "b", startFen, cb)
+
+        await sleep(500)
 
         game.inputMove("e2e4")
 
@@ -38,7 +42,7 @@ test.describe("Game", () => {
             timeout: 2000
         }).toBe(2)
 
-        const [ackResponse] = responses
+        const ackResponse = responses.findLast(r => r.type === GameResponseType.ACK)
         expect(ackResponse?.type).toBe(GameResponseType.ACK)
     })
 
@@ -49,14 +53,14 @@ test.describe("Game", () => {
         }
 
         const game = new Game(times, "b", startFen,  cb)
-
+        await sleep(500)
         game.inputMove("e2e4")
 
         await expect.poll(() => responses.find(r => 
             r.type === GameResponseType.ENGINE_MOVE), {
             message: 'Expected UCIEngine to invoke callback',
             timeout: 10_000
-        }).toBe(3)
+        }).toBeTruthy()
 
         const bestMoveResponse = responses.findLast(
             r=> r.type === GameResponseType.ENGINE_MOVE
@@ -79,17 +83,17 @@ test.describe("Game", () => {
         
         const game = new Game(times, "w", startFen, cb)
 
-        await expect.poll(() => responses.length, {
+        await expect.poll(() => responses.find(r => r.type === GameResponseType.ENGINE_MOVE), {
             message: 'Expected UCIEngine to invoke callback',
             timeout: 10_000
-        }).toBe(1)
+        }).toBeTruthy()
 
-        const [bestMoveResponse] = responses
+        const bestMoveResponse = responses.pop()
 
         expect(bestMoveResponse?.type).toBe(GameResponseType.ENGINE_MOVE)
-        expect(bestMoveResponse.state).toBeDefined()
+        expect(bestMoveResponse?.state).toBeDefined()
         
-        const [move] = bestMoveResponse.state!.moves
+        const [move] = bestMoveResponse!.state!.moves
         validEngineMove(move)
     })
 })

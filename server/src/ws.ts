@@ -10,7 +10,8 @@ import { createGameSession, getGameState, makeGameMove, deleteGameSession,
     gameTimeout,
     analysisTimeout,
     GameResponseType,
-    AnalysisResponseType} from "./game.js"
+    AnalysisResponseType,
+    isGameOver} from "./game.js"
 import { FenParser } from "@chess-fu/fen-parser"
 
 type IdentifiedSocket = WebSocket & {
@@ -41,11 +42,9 @@ const idleTimeout = setInterval(() => {
         const ws = client as IdentifiedSocket
         const { connectionId: id } = ws
 
-        if (gameTimeout(id)) {
+        if (gameTimeout(id) || isGameOver(id)) {
             console.log('Closing game: ', id)
-            if (gameTimeout(id)) {
-                console.log('timeout: ', id)
-            }
+
             deleteGameSession(id)
         }
         if (analysisTimeout(id)) {
