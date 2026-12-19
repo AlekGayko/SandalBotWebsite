@@ -14,10 +14,15 @@ const waitForGreeting = async (engine: UCIEngine) => {
     )
 }
 
+const tokenize = (str: string) => {
+    return str.trim().split(/\s+/)
+}
+
 test.describe("UCIEngine", () => {
     test("Start UCIEngine", async () => {
         const receivedTokens: string[][] = []
-        const getTokens = (tokens: string[]) => {
+        const getTokens = (str: string) => {
+            const tokens = tokenize(str)
             receivedTokens.push(tokens)
         }
 
@@ -43,7 +48,8 @@ test.describe("UCIEngine", () => {
 
     test("Generate Move using side times", async ({ times }) => {
         const receivedTokens: string[][] = []
-        const getMove = (tokens: string[]) => {
+        const getMove = (str: string) => {
+            const tokens = tokenize(str)
             if (!tokens.find(t => t === 'bestmove')) {
                 return
             }
@@ -66,7 +72,8 @@ test.describe("UCIEngine", () => {
 
     test("Generate Move using movetime", async ({}) => {
         const receivedTokens: string[][] = []
-        const getMove = (tokens: string[]) => {
+        const getMove = (str: string) => {
+            const tokens = tokenize(str)
             if (!tokens.find(t => t === 'bestmove')) {
                 return
             }
@@ -89,7 +96,8 @@ test.describe("UCIEngine", () => {
 
     test("Analyse", async ({}) => {
         const receivedTokens: string[][] = []
-        const getMove = (tokens: string[]) => {
+        const getMove = (str: string) => {
+            const tokens = tokenize(str)
             if (!tokens.find(t => t === 'info')) {
                 return
             }
@@ -116,7 +124,8 @@ test.describe("UCIEngine", () => {
 
     test("Set and get position", async ({}) => {
         const receivedTokens: string[][] = []
-        const getMove = (tokens: string[]) => {
+        const getMove = (str: string) => {
+            const tokens = tokenize(str)
             const idx = tokens.findIndex(t => t === 'Fen:')
             if (idx === -1) {
                 return

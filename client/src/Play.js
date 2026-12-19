@@ -3,7 +3,7 @@ import Nav from './components/Nav';
 import Footer from './components/Footer';
 import "./Play.css";
 import TimeControls from './components/TimeControls';
-import PlayBoard from './components/PlayBoard';
+import { PlayBoard } from './components/PlayBoard';
 
 class Play extends Component {
     constructor(props) {
@@ -21,7 +21,7 @@ class Play extends Component {
         console.log(inputs);
         let firstMove = null;
         if (inputs.side === "white-black") {
-            firstMove = Math.random() < 0.5 ? "white" : "black";
+            firstMove = Math.random() < 0.5 ? "w" : "b";
         } else {
             firstMove = inputs.side;
         }

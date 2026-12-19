@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { test, expect } from './fixtures'
 import { Chess } from 'chess.js'
 
+const startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+
 test.describe("Game", () => {
     const validEngineMove = (move: string) => {
         const chessClient = new Chess()
@@ -18,7 +20,7 @@ test.describe("Game", () => {
 
         }
         
-        const game = new Game(times, "b", cb)
+        const game = new Game(times, "b", startFen, cb)
     })
 
     test("Make a move", async ({ times }) => {
@@ -27,14 +29,14 @@ test.describe("Game", () => {
             responses.push(res)
         }
         
-        const game = new Game(times, "b", cb)
+        const game = new Game(times, "b", startFen,  cb)
 
         game.inputMove("e2e4")
 
         await expect.poll(() => responses.length, {
             message: 'Expected UCIEngine to invoke callback',
-            timeout: 500
-        }).toBe(1)
+            timeout: 2000
+        }).toBe(2)
 
         const [ackResponse] = responses
         expect(ackResponse?.type).toBe(GameResponseType.ACK)
@@ -45,21 +47,25 @@ test.describe("Game", () => {
         const cb = (res: GameResponse) => {
             responses.push(res)
         }
-        console.time('test')
-        const game = new Game(times, "b", cb)
+
+        const game = new Game(times, "b", startFen,  cb)
 
         game.inputMove("e2e4")
 
-        await expect.poll(() => responses.length, {
+        await expect.poll(() => responses.find(r => 
+            r.type === GameResponseType.ENGINE_MOVE), {
             message: 'Expected UCIEngine to invoke callback',
             timeout: 10_000
-        }).toBe(2)
+        }).toBe(3)
 
-        const [_, bestMoveResponse] = responses
+        const bestMoveResponse = responses.findLast(
+            r=> r.type === GameResponseType.ENGINE_MOVE
+        )
+        expect(bestMoveResponse).toBeDefined()
 
-        expect(bestMoveResponse?.type).toBe(GameResponseType.ENGINE_MOVE)
-
-        const [move] = bestMoveResponse.state.moves
+        expect(bestMoveResponse!.type).toBe(GameResponseType.ENGINE_MOVE)
+        expect(bestMoveResponse!.state).toBeDefined()
+        const [move] = bestMoveResponse!.state!.moves
         validEngineMove(move)
     })
 
@@ -71,7 +77,7 @@ test.describe("Game", () => {
             }
         }
         
-        const game = new Game(times, "w", cb)
+        const game = new Game(times, "w", startFen, cb)
 
         await expect.poll(() => responses.length, {
             message: 'Expected UCIEngine to invoke callback',
@@ -81,8 +87,9 @@ test.describe("Game", () => {
         const [bestMoveResponse] = responses
 
         expect(bestMoveResponse?.type).toBe(GameResponseType.ENGINE_MOVE)
-
-        const [move] = bestMoveResponse.state.moves
+        expect(bestMoveResponse.state).toBeDefined()
+        
+        const [move] = bestMoveResponse.state!.moves
         validEngineMove(move)
     })
 })

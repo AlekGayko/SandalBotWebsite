@@ -31,7 +31,7 @@ class Home extends Component {
     downloadBinary = async () => {
         try {
             const response = await axios({
-                url: '/api/download-binary',
+                url: '/download-engine',
                 method: 'GET',
                 responseType: 'blob'
             })

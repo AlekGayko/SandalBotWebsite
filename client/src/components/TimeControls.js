@@ -46,13 +46,13 @@ class TimeControls extends Component {
                     <input type="range" name="increment" value={increment} min={0} max={this.increments.length - 1} onChange={this.changeHandler} />
                 </div>
                 <div className="sideSelect">
-                    <button type="submit" onClick={this.sideHandler}><i className="fa-solid fa-chess-king blackKing" id="black"></i></button>
+                    <button type="submit" onClick={this.sideHandler}><i className="fa-solid fa-chess-king blackKing" id="b"></i></button>
                     <button type="submit" onClick={this.sideHandler}>
                         <i className="fa-solid fa-chess-king blackKing"></i>
                         /
                         <i className="fa-regular fa-chess-king whiteKing"></i>
                     </button>
-                    <button type="submit" onClick={this.sideHandler}><i className="fa-regular fa-chess-king whiteKing" id="white"></i></button>
+                    <button type="submit" onClick={this.sideHandler}><i className="fa-regular fa-chess-king whiteKing" id="w"></i></button>
                 </div>
             </form>
         )

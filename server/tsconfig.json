@@ -46,5 +46,5 @@
     "removeComments": true
   },
   "include": ["src/**/*"],
-  "exclude": ["src/tests"]
+  "exclude": ["src/tests", "e2e/**/*"]
 }

@@ -2,3 +2,5 @@ secrets/
 **/node_modules
 .env
 **/build
+**/.gitignore
+**/*.md

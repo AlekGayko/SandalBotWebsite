@@ -1,8 +1,10 @@
 import { test, expect } from './fixtures'
 import { z } from 'zod'
+import { CMD_TYPE, ANALYSIS_CMD, GAME_CMD } from '../src/enums'
 import { waitUntil } from "async-wait-until"
+import { sleep } from './ws'
 
-test.describe.only("Websocket", () => {
+test.describe("Websocket", () => {
     test("Ping server", async ({ responses, ws }) => {
         expect(responses.length).toBe(1)
         const [connectedResponse] = responses
@@ -29,5 +31,10 @@ test.describe.only("Websocket", () => {
         const pingResponse = responses.pop()
 
         expect(pingResponse).toBe('pong')
+    })
+
+    test("Idle timeout", async ({ ws }) => {
+        await sleep(1000 * 16)
+        expect(ws.readyState).toBe(ws.CLOSED)
     })
 })

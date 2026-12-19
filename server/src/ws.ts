@@ -2,6 +2,7 @@ import http from "http"
 import { WebSocketServer, WebSocket } from "ws"
 import { v4 as UUID } from 'uuid'
 import { z } from 'zod'
+import { CMD_TYPE, GAME_CMD, ANALYSIS_CMD } from "./enums.js"
 import { createGameSession, getGameState, makeGameMove, deleteGameSession,
     createAnalysisSession, startAnalysis, deleteAnalysisSession,
     hasGameSession, hasAnalysisSession, 
@@ -10,16 +11,11 @@ import { createGameSession, getGameState, makeGameMove, deleteGameSession,
     analysisTimeout,
     GameResponseType,
     AnalysisResponseType} from "./game.js"
+import { FenParser } from "@chess-fu/fen-parser"
 
 type IdentifiedSocket = WebSocket & {
     connectionId: string
     isAlive: boolean
-}
-
-export enum CMD_TYPE {
-    GAME = "game",
-    ANALYSIS = "analysis",
-    PING = "ping"
 }
 
 const envSchema = z.object({
@@ -31,40 +27,55 @@ const { WS_HTTP_PORT } = envSchema.parse(process.env)
 const port = WS_HTTP_PORT
 const gameServer = http.createServer()
 const wss = new WebSocketServer({ server: gameServer })
+
 const socketsByConnectionId = new Map<string, IdentifiedSocket>()
 
 gameServer.listen(port)
 
-const PING_INTERVAL_MS = 1000 * 30 // 30 seconds
-const IDLE_INTERVAL_MS = 1000 * 30 // 30 seconds
+const PING_INTERVAL_MS = 1000 * 15 // 30 seconds
+const IDLE_INTERVAL_MS = 1000 * 15 // 30 seconds
 
 const idleTimeout = setInterval(() => {
   wss.clients.forEach((client: WebSocket) => {
-    const ws = client as IdentifiedSocket
-    const { connectionId: id } = ws
+    try {
+        const ws = client as IdentifiedSocket
+        const { connectionId: id } = ws
 
-    if (gameTimeout(id)) {
-        deleteGameSession(id)
-    }
-    if (analysisTimeout(id)) {
-        deleteAnalysisSession(id)
-    }
+        if (gameTimeout(id) || !getGameState(id)) {
+            console.log('Closing game: ', id)
+            if (gameTimeout(id)) {
+                console.log('timeout: ', id)
+            }
+            deleteGameSession(id)
+        }
+        if (analysisTimeout(id)) {
+            console.log('Closing analysis: ', id)
+            deleteAnalysisSession(id)
+        }
 
-    if (!hasGameSession(id) && !hasAnalysisSession(id)) {
-        ws.terminate()
+        if (!hasGameSession(id) && !hasAnalysisSession(id)) {
+            console.log('Closing socket: ', id)
+            ws.terminate()
+        }
+    } catch (error) {
+        console.error(error)
     }
   })
 }, IDLE_INTERVAL_MS)
 
 const heartbeatTimeout = setInterval(() => {
   wss.clients.forEach((client: WebSocket) => {
-    const ws = client as IdentifiedSocket
+    try {
+        const ws = client as IdentifiedSocket
 
-    if (ws.isAlive === false) 
-        return ws.terminate()
+        if (ws.isAlive === false) 
+            return ws.terminate()
 
-    ws.isAlive = false
-    ws.ping()
+        ws.isAlive = false
+        ws.ping()
+    } catch (error) {
+        console.error(error)
+    }
   })
 }, PING_INTERVAL_MS)
 
@@ -98,9 +109,12 @@ wss.on('connection', (rawWs: WebSocket, req: http.IncomingMessage) => {
     })
 
     ws.on('message', (data: WebSocket.RawData, isBinary: boolean) => {
-        const sendMessage = (s: any) => { ws.send(JSON.stringify(s)) }
-        const sendUnknownCmd = () => sendMessage({ error: "unknown command" })
-        const sendError = (err: any) => sendMessage({ error: err })
+        const sendMessage = (s: any) => { 
+            //console.log('returning: ', s)
+            ws.send(JSON.stringify(s)) 
+        }
+        const sendUnknownCmd = () => sendMessage({ type: "error", error: "unknown command" })
+        const sendError = (err: any) => sendMessage({ type: "error", error: err })
 
         if (ws.readyState !== WebSocket.OPEN) {
             return
@@ -108,15 +122,14 @@ wss.on('connection', (rawWs: WebSocket, req: http.IncomingMessage) => {
 
         console.log(data.toString())
 
-        const okMsg = { type: "OK" }
-
         try {
-            console.log(JSON.parse(data.toString()))
+            const msgJSON = JSON.parse(data.toString())
+            console.dir(msgJSON, { depth: null })
             const msgSchema = z.object({
                 type: z.enum(Object.values(CMD_TYPE))
             })
             
-            const parse = msgSchema.safeParse(JSON.parse(data.toString()))
+            const parse = msgSchema.safeParse(msgJSON)
 
             if (!parse.success) {
                 return sendUnknownCmd()
@@ -129,12 +142,10 @@ wss.on('connection', (rawWs: WebSocket, req: http.IncomingMessage) => {
                     sendMessage({ type: "pong" })
                     break
                 case CMD_TYPE.GAME:
-                    executeGameCmd(id, parse.data, sendMessage)
-                    sendMessage(okMsg)
+                    executeGameCmd(id, msgJSON, sendMessage)
                     break
                 case CMD_TYPE.ANALYSIS:
-                    executeAnalysisCmd(id, parse.data, sendMessage)
-                    sendMessage(okMsg)
+                    executeAnalysisCmd(id, msgJSON, sendMessage)
                     break
                 default:
                     sendUnknownCmd()
@@ -165,19 +176,16 @@ wss.on('close', () => {
     clearInterval(heartbeatTimeout)
 })
 
-export enum GAME_CMD {
-    START = "start",
-    END = "end",
-    GET = "get",
-    MAKE_MOVE = "makeMove"
-}
-
 const gameSchema = z.object({
-    type: CMD_TYPE.GAME,
+    type: z.string(CMD_TYPE.GAME),
     cmd: z.enum(Object.values(GAME_CMD)),
     move: z.string().trim().min(1).optional(),
     gameInfo: z.object({
         userColor: z.enum(['w', 'b']),
+        fen: z.string().trim().min(1).refine(f => {
+            const parse = new FenParser(f)
+            return parse.isValid
+        }),
         times: z.object({
             sides: z.object({
                 w: z.coerce.number().int().min(0),
@@ -203,18 +211,23 @@ const executeGameCmd = (id: string, cmd: any, send: (msg: any) => void) => {
             if (!gameInfo) {
                 throw Error("No game info in start command")
             }
-            const { userColor, times } = gameInfo
-            createGameSession(id, userColor, times as GameTime, send)
+            const { userColor, times, fen } = gameInfo
+            createGameSession(id, userColor, times as GameTime, fen, send)
             break
         case GAME_CMD.END:
             const success = deleteGameSession(id)
-            send(JSON.stringify({
+            send({
                 type: success ? GameResponseType.ACK    
                     : GameResponseType.ERROR
-            }))
+            })
             break
         case GAME_CMD.GET:
-            getGameState(id)
+            const state = getGameState(id)
+
+            send({
+                type: GameResponseType.ACK,
+                state
+            })
             break
         case GAME_CMD.MAKE_MOVE:
             const { move } = gameCmd
@@ -229,15 +242,13 @@ const executeGameCmd = (id: string, cmd: any, send: (msg: any) => void) => {
     }
 }
 
-export enum ANALYSIS_CMD {
-    START = "start",
-    END = "end"
-}
-
 const analysisSchema = z.object({
-    type: CMD_TYPE.ANALYSIS,
+    type: z.string(CMD_TYPE.GAME),
     cmd: z.enum(Object.values(ANALYSIS_CMD)),
-    fen: z.string().trim().min(1).optional()
+    fen: z.string().trim().min(1).refine(f => {
+        const parse = new FenParser(f)
+        return parse.isValid
+    }).optional()
 })
 .refine(a => !!a.fen === (a.cmd === ANALYSIS_CMD.START))
 .strict()
@@ -256,10 +267,10 @@ const executeAnalysisCmd = (id: string, cmd: any, send: (msg: any) => void) => {
             break
         case ANALYSIS_CMD.END:
             const success = deleteAnalysisSession(id)
-            send(JSON.stringify({
+            send({
                 type: success ? AnalysisResponseType.ACK 
                     : AnalysisResponseType.ERROR
-            }))
+            })
             break
     }
 }

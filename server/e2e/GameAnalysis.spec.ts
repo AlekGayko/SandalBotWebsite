@@ -1,27 +1,17 @@
 import { test, expect } from './fixtures'
-import { ANALYSIS_CMD, CMD_TYPE, GAME_CMD } from '../src/ws'
 import { AnalysisResponse, AnalysisResponseType, GameResponseType } from '../src/game'
-import { parseAnalysisResponse, parseGameResponse } from './ws'
+import { getState, makeMove, parseAnalysisResponse, parseGameResponse, simulateMatch, sleep, startAnalysis, startGame, stopAnalysis, validateEngineMove, validEngineMove } from './ws'
+import { CMD_TYPE, ANALYSIS_CMD, GAME_CMD } from '../src/enums'
+import { Chess } from 'chess.js'
 
 test.describe("Websocket Analysis", () => {
     test("Start and end analysis", async ({ ws, responses }) => {
-        const startMsg: string = JSON.stringify({
-            type: CMD_TYPE.ANALYSIS,
-            cmd: ANALYSIS_CMD.START,
-            fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
-        })
-        responses.length = 0 // Reset responses
-        ws.send(startMsg)
+        await startAnalysis(responses, ws)
 
-        await expect.poll(() => responses.length, {
-            message: 'Expected ws to invoke callback',
-            timeout: 2000
-        }).toBeGreaterThanOrEqual(1)
+        await sleep(500)
 
-        const [ackres, ...infoResponses] = responses
-        const ackResponse = parseAnalysisResponse(ackres)
-        expect(ackResponse.type).toBe(AnalysisResponseType.ACK)
-        expect(ackResponse.info).toBeUndefined()
+        const [_, ...infoResponses] = responses
+        responses.length = 0
 
         for (const res of infoResponses) {
             const aRes: AnalysisResponse = parseAnalysisResponse(res)
@@ -30,46 +20,25 @@ test.describe("Websocket Analysis", () => {
             expect(aRes.info).toBeDefined()
         }
 
-        const stopMsg: string = JSON.stringify({
-            type: CMD_TYPE.ANALYSIS,
-            cmd: ANALYSIS_CMD.END
-        })
-        
-        ws.send(stopMsg)
-        responses.length = 0
+        await stopAnalysis(responses, ws)
+    })
+    
+    test("Timeout", async ({ ws, responses}) => {
+        test.setTimeout(80_000)
+        await startAnalysis(responses, ws)
 
-        await expect.poll(() => responses.length, {
+        await expect.poll(() => ws.readyState === ws.CLOSED, {
             message: 'Expected ws to invoke callback',
-            timeout: 1000
-        }).toBeGreaterThanOrEqual(1)
+            timeout: 75_000
+        }).toBeTruthy()
 
-        const [endAck] = responses
-        const endAckParse = parseAnalysisResponse(endAck)
-        expect(endAckParse.type).toBe(AnalysisResponseType.ACK)
-        expect(endAckParse?.info).toBeUndefined()
+        expect(ws.readyState).toBe(ws.CLOSED)
     })
 })
 
 test.describe("Websocket Games", () => {
     test("Start and end game", async ({ ws, responses, times }) => {
-        responses.length = 0
-        const startMsg = JSON.stringify({
-            type: CMD_TYPE.GAME,
-            cmd: GAME_CMD.START,
-            gameInfo: {
-                userColor: "w",
-                times
-            }
-        })
-        ws.send(startMsg)
-
-        await expect.poll(() => responses.length, {
-            message: 'Expected ws to invoke callback',
-            timeout: 1000
-        }).toBeGreaterThanOrEqual(1)
-
-        const [ackResponse] = responses
-        const gameRes = parseGameResponse(ackResponse)
+        await startGame(responses, ws, "w", times)
 
         const endMsg = JSON.stringify({
             type: CMD_TYPE.GAME,
@@ -88,5 +57,134 @@ test.describe("Websocket Games", () => {
         const endAckParse = parseGameResponse(endAck)
         expect(endAckParse.type).toBe(GameResponseType.ACK)
         expect(endAckParse?.state).toBeUndefined()
+    })
+
+    test("Timeout", async ({ ws, responses, times }) => {
+        test.setTimeout(70_000)
+        await startGame(responses, ws, "w", times)
+
+        await expect.poll(() => ws.readyState === ws.CLOSED, {
+            message: 'Expected ws to invoke callback',
+            timeout: 48_000
+        }).toBeTruthy()
+    })
+
+    test("Get state", async ({ ws, responses, times }) => {
+        await startGame(responses, ws, "w", times)
+
+        await getState(responses, ws)
+    })
+
+    test("Input move", async ({ ws, responses, times }) => {
+        await startGame(responses, ws, "w", times)
+
+        const moveResponse = await makeMove(responses, ws, 'e2e4')
+
+        const { moves, fen } = moveResponse.state!
+        expect(moves.length).toBe(1)
+
+        const expectedFen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+        expect(fen).toBe(expectedFen)
+
+        expect(moves[0]).toBe('e4')
+
+        responses.length = 0
+
+        const engineMoveResponse = await validateEngineMove(responses)
+
+        const { moves: engineMoves, fen: engineFen } = engineMoveResponse.state!
+        expect(engineMoves.length).toBe(2)
+
+        const startingFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+        expect(engineFen === startingFen).toBeFalsy()
+
+        const chessClient = new Chess()
+        chessClient.move(engineMoves[0])
+        chessClient.move(engineMoves[1])
+
+        expect(engineFen).toBe(chessClient.fen())
+    })
+
+    test("Let engine start", async ({ ws, responses, times }) => {
+        await startGame(responses, ws, "b", times)
+
+        const engineMoveResponse = await validateEngineMove(responses)
+
+        const { moves, fen } = engineMoveResponse.state!
+
+        const startingFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+        expect(fen === startingFen).toBeFalsy()
+
+        const chessClient = new Chess()
+        chessClient.move(moves[0])
+
+        expect(fen).toBe(chessClient.fen())
+
+        const moveResponse = await makeMove(responses, ws, 'a7a6')
+        expect(moveResponse.state).toBeDefined()
+        const { moves: newMoves } = moveResponse.state!
+        expect(newMoves.pop()).toBe('a6')
+    })
+
+    test("Simulate 5 moves each as white", async ({ ws, responses }) => {
+        await simulateMatch(responses, ws, "w", 5)
+    })
+
+    test("Simulate 5 moves each as black", async ({ ws, responses }) => {
+        await simulateMatch(responses, ws, "b", 5)
+    })
+
+    test("Get checkmated", async ({ ws, responses, times }) => {
+        const startFen = "rnbqkbnr/1p1p1ppp/p1p5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 0 1"
+        await startGame(responses, ws, "b", times, startFen)
+
+        const engineMoveResponse = await validateEngineMove(responses)
+        expect(engineMoveResponse.state).toBeDefined()
+        const { moves, result } = engineMoveResponse.state!
+
+        expect(moves.length).toBe(1)
+        // Game over
+        expect(result.isGameOver).toBeTruthy()
+        expect(result.isCheckmate).toBeTruthy()
+
+        expect(result.isDraw).toBeFalsy()
+        expect(result.isDrawByFiftyMoves).toBeFalsy()
+        expect(result.isInsufficientMaterial).toBeFalsy()
+        expect(result.isStalemate).toBeFalsy()
+        expect(result.isThreefoldRepetition).toBeFalsy()
+
+        // After 20 seconds, the game should not exist as game 
+        // is over and sever cleans it up
+        await expect.poll(() => ws.readyState === ws.CLOSED, {
+            message: 'Expected ws to invoke callback',
+            timeout: 20_000
+        }).toBeTruthy()
+    })
+
+    test("Checkmate engine", async ({ ws, responses, times }) => {
+        const startFen = "rnbqkbnr/1p1p1ppp/p1p5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 0 1"
+        await startGame(responses, ws, "w", times, startFen)
+
+        const response = await makeMove(responses, ws, "f3f7")
+        expect(response.state).toBeDefined()
+        const { moves, result } = response.state!
+
+        expect(moves.length).toBe(1)
+        // Game over
+        expect(result.isGameOver).toBeTruthy()
+        expect(result.isCheckmate).toBeTruthy()
+
+        expect(result.isDraw).toBeFalsy()
+        expect(result.isDrawByFiftyMoves).toBeFalsy()
+        expect(result.isInsufficientMaterial).toBeFalsy()
+        expect(result.isStalemate).toBeFalsy()
+        expect(result.isThreefoldRepetition).toBeFalsy()
+
+        // After 20 seconds, the game should not exist as game 
+        // is over and sever cleans it up
+        await expect.poll(() => ws.readyState === ws.CLOSED, {
+            message: 'Expected ws to invoke callback',
+            timeout: 20_000
+        }).toBeTruthy()
     })
 })

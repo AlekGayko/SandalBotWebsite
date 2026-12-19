@@ -28,7 +28,8 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     }),
     cb: (async ({ responses }, use) => {
         const cb = (msg: string) => {
-            responses.push(JSON.parse(msg))
+            const json = JSON.parse(msg)
+            responses.push(json)
         }
 
         await use(cb)
@@ -56,7 +57,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     }),
     times: (async ({}, use) => {
         const defaultGameTime: GameTime = {
-            sides: { w: 1000 * 60, b: 1000 * 60 },
+            sides: { w: 1000 * 30, b: 1000 * 30 },
             inc: { w: 1000 * 1,  b: 1000 * 1 }
         }   
         

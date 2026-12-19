@@ -1,7 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process"
 import { Chess, type Color, type Move } from "chess.js"
 import { z } from "zod"
-import { waitUntil } from "async-wait-until"
+import { TimeoutError, waitUntil } from "async-wait-until"
 import readline from "node:readline"
 
 const EXE_PATH = '/engines/engine'
@@ -19,18 +19,18 @@ const defaultGameTime: GameTime = {
 }
 
 export const createGameSession = (id: string, userColor: Color, times: GameTime, 
-    send: (msg: any) => void) => {
+    fen: string, send: (msg: any) => void) => {
     if (hasGameSession(id)) {
         games.get(id)?.end()
     }
     
-    const engineColor: Color = userColor === "w" ? "w" : "b"
-    games.set(id, new Game(times, engineColor, send))
+    const engineColor: Color = userColor === "w" ? "b" : "w"
+    games.set(id, new Game(times, engineColor, fen, send))
 }
 
 export const createAnalysisSession = (id: string, send: (msg: any) => void) => {
     if (hasAnalysisSession(id)) {
-        return
+        analyses.get(id)?.end()
     }
 
     analyses.set(id, new AnalysisEngine(send))
@@ -46,14 +46,12 @@ export const startAnalysis = (id: string, fen: string) => {
     engine.analyse(fen)
 }
 
-export const getGameState = (id: string): GameState => {
+export const getGameState = (id: string): GameState | null => {
     const game = games.get(id)
-
-    if (!game) {
-        throw Error("No game exists")
+    if (game?.state()?.result?.isGameOver) {
+        return null
     }
-
-    return game.state()
+    return game?.state() || null
 }
 
 export const hasGameSession = (id: string): boolean => games.has(id)
@@ -70,21 +68,31 @@ export const makeGameMove = (id: string, move: string) => {
 }
 
 export const deleteGameSession = (id: string): boolean => {
-    const game = games.get(id)
+    try {
+        const game = games.get(id)
 
-    const success = game?.end()
-    games.delete(id)
-    
-    return !!success
+        const success = game?.end()
+        games.delete(id)
+        
+        return !!success
+    } catch (error) {
+        console.error(error)
+        return false
+    }
 }
 
 export const deleteAnalysisSession = (id: string): boolean => {
-    const engine = analyses.get(id)
+    try {
+        const engine = analyses.get(id)
 
-    const success = engine?.end()
-    analyses.delete(id)
+        const success = engine?.end()
+        analyses.delete(id)
 
-    return !!success
+        return !!success
+    } catch (error) {
+        console.error(error)
+        return false
+    }
 }
 
 export const analysisTimeout = (id: string): boolean => {
@@ -96,30 +104,30 @@ export const gameTimeout = (id: string): boolean => {
 }
 
 type UCIInfo = {
-    depth: number | null
+    depth: number
     seldepth: number | null
     multipv: number | null
-    score: number | null
+    score: number | string
     nodes: number | bigint | null
     nps: number | bigint | null
     hashfull: number | null
     tbhits: number | null
     time: number | null
-    pv: string[] | null
+    pv: string[]
 }
 
 const zInt = z.coerce.number().int()
 const zPosInt = zInt.min(0)
 const infoTypes = {
     depth: zPosInt,
-    seldepth: zPosInt,
-    multipv: zPosInt,
-    score: zInt,
-    nodes: zPosInt,
-    nps: zPosInt,
-    hashfull: zPosInt,
-    tbhits: zPosInt,
-    time: zPosInt,
+    seldepth: zPosInt.nullable(),
+    multipv: zPosInt.nullable(),
+    score: zInt.or(z.string().trim().min(1)),
+    nodes: zPosInt.nullable(),
+    nps: zPosInt.nullable(),
+    hashfull: zPosInt.nullable(),
+    tbhits: zPosInt.nullable(),
+    time: zPosInt.nullable(),
     pv: z.array(z.string().trim().min(1))
 }
 
@@ -170,7 +178,15 @@ export class AnalysisEngine {
         return this.infos[this.infos.length - 1] ?? null
     }
 
-    private parseInfo = (tokens: string[]) => {
+    private parseInfo = (str: string) => {
+        const infoChars = str.substring(0, ResponseType.INFO.length)
+
+        if (infoChars !== ResponseType.INFO) {
+            return
+        }
+
+        const tokens = str.trim().split(/\s+/)
+
         const infoIdx = tokens.indexOf(ResponseType.INFO)
         
         if (infoIdx === -1) {
@@ -204,11 +220,15 @@ export class AnalysisEngine {
                             return [infoType, null]
                         }
                         value = infoTokens[idx + 2]
+                        if (value === "mate") {
+                            value = `mate ${infoTokens[idx + 3]}`
+                        }
                     } else if (infoType === "pv") {
                         const after = infoTokens.splice(idx + 1)
                         const typeIdx = after.findIndex(tk => (tk in infoTypes))
-                        const endIdx = typeIdx === -1 ? infoTokens.length - 1 : typeIdx
-                        value = infoTokens.splice(idx + 1, endIdx)
+                        const endIdx = typeIdx === -1 ? infoTokens.length : null
+
+                        value = endIdx ? after.splice(0, endIdx) : []
                     } else {
                         value = infoTokens[idx + 1]
                     }
@@ -271,20 +291,25 @@ export type GameResponse = {
 }
 
 export class Game {
+    private readonly startFen: string
+    private ready: boolean = false
     private readonly engine: UCIEngine
     private readonly sideTimes: SideTimes
     private readonly incTimes: IncTimes
     private lastMoveTime: number = Date.now()
-    private readonly chessClient = new Chess()
+    private readonly chessClient: Chess
     private readonly engineColor: Color
     private readonly userColor: Color
     private readonly sendMessage: (msg: GameResponse) => void
 
-    constructor(times: GameTime, engineColor: Color, sendMessage: (msg: GameResponse) => void) {
+    constructor(times: GameTime, engineColor: Color, fen: string, 
+        sendMessage: (msg: GameResponse) => void) {
         if (!this.validGameTime(times)) {
             throw Error("Invalid game times")
         }
 
+        this.startFen = fen
+        this.chessClient = new Chess(this.startFen)
         this.sideTimes = times.sides as SideTimes
         this.incTimes = times.inc as IncTimes
         this.engineColor = engineColor
@@ -292,9 +317,29 @@ export class Game {
         this.engine = new UCIEngine(this.parseBestMove)
         this.sendMessage = sendMessage
 
-        // If engines turn, begin generating a move
-        if (this.engineColor === this.chessClient.turn()) {
-            this.generateMove()
+        this.setup()
+    }
+
+    private setup = async () => {
+        try {
+            await waitUntil(
+                () => this.engine.ready(), 
+                { timeout: 2_000, intervalBetweenAttempts: 100 }
+            )
+            this.engine.setPosition(this.startFen)
+            this.sendResponse(GameResponseType.ACK)
+
+            // If engines turn, begin generating a move
+            if (this.engineColor === this.chessClient.turn()) {
+                this.generateMove()
+            } else {
+                this.lastMoveTime = Date.now()
+            }
+
+            this.ready = true
+        } catch (error) {
+            console.error(error)
+            this.sendResponse(GameResponseType.ERROR)
         }
     }
 
@@ -304,11 +349,12 @@ export class Game {
 
     private sendResponse = (type: GameResponseType) => {
         const state = this.state()
-
-        this.sendMessage({
+        const msg = {
             type,
             state
-        })
+        }
+
+        this.sendMessage(msg)
     }
 
     // Ensure game times are valid for playing
@@ -328,12 +374,12 @@ export class Game {
     private generateMove = async () => {
         try {
             if (this.chessClient.turn() !== this.engineColor) {
-                throw Error()
+                throw Error("Not engine's turn")
             }
             // Ensure engine is ready for correct start time
             await waitUntil(
-                () => this.engine.hasStarted(),
-                { timeout: 5000, intervalBetweenAttempts: 100 }
+                () => this.engine.ready(),
+                { timeout: 3000, intervalBetweenAttempts: 100 }
             )
 
             this.lastMoveTime = Date.now()
@@ -341,21 +387,31 @@ export class Game {
             this.engine.generateMove(this.sideTimes, this.incTimes)
         } catch (error) {
             console.error(error)
-            this.sendResponse(GameResponseType.ERROR)
+
+            if (this.engine.isAlive()) {
+                this.sendResponse(GameResponseType.ERROR)
+            }
         }
     }
 
-    private parseBestMove = (tokens: string[]) => {
+    private parseBestMove = (str: string) => {
         try {
-            if (this.chessClient.turn() !== this.engineColor) {
-                throw Error()
+            const bestChars = str.substring(0, ResponseType.BESTMOVE.length)
+
+            if (bestChars !== ResponseType.BESTMOVE) {
+                return
             }
 
+            const tokens = str.trim().split(/\s+/)
             const bestMoveIdx = tokens.indexOf(ResponseType.BESTMOVE)
             const bestmove = tokens[bestMoveIdx + 1]
 
             if (bestMoveIdx === -1 || !bestmove) {
                 return
+            }
+
+            if (this.chessClient.turn() !== this.engineColor) {
+                throw Error("Not engine move")
             }
 
             const move = this.chessClient.move(bestmove)
@@ -396,8 +452,13 @@ export class Game {
         this.lastMoveTime = Date.now()
     }
 
-    inputMove = (move: string) => {
+    inputMove = async (move: string) => {
         try {
+            await waitUntil(
+                () => this.ready,
+                { timeout: 500, intervalBetweenAttempts: 100 }
+            )
+
             if (this.chessClient.turn() !== this.userColor) {
                 throw Error("It is not the user's turn")
             }
@@ -462,11 +523,12 @@ export class Game {
     }
 
     timeout = (): boolean => {
-        const userColor = this.engineColor === "w" ? "b" : "w"
-        if (this.chessClient.turn() === userColor) {
-            return (Date.now() - this.lastMoveTime) <= 0
+        const sideTime = this.sideTimes[this.userColor]
+        const timeSinceClockStart = Date.now() - this.lastMoveTime
+        if (this.chessClient.turn() === this.userColor) {
+            return (sideTime - timeSinceClockStart) <= 0
         } else {
-            return this.sideTimes[userColor] <= 0
+            return sideTime <= 0
         }
     }
 }
@@ -494,9 +556,10 @@ export class UCIEngine {
     private started: boolean = false
     private childProcess: ChildProcessWithoutNullStreams = spawn(EXE_PATH)
     private rl: readline.Interface
-    private lineParser: (tokens: string[]) => void
+    private lineParser: (tokens: string) => void
+    private shuttingDown = false
 
-    constructor(cb: (tokens: string[]) => void = (tokens: string[]) => {}) {
+    constructor(cb: (tokens: string) => void = (tokens: string) => {}) {
         this.lineParser = cb
         this.rl = readline.createInterface({ 
             input: this.childProcess.stdout, 
@@ -511,11 +574,20 @@ export class UCIEngine {
     }
 
     private engineWrite = async (cmd: string) => {
-        await waitUntil(
-            () => this.isAlive() && this.started,
-            { timeout: 5000, intervalBetweenAttempts: 100 }
-        )
-        this.childProcess.stdin.write(`${cmd} \r\n`)
+        try {
+            await waitUntil(
+                () => this.ready(),
+                { timeout: 2000, intervalBetweenAttempts: 100 }
+            )
+
+            this.childProcess.stdin.write(`${cmd} \r\n`)
+        } catch (error) {
+            if (this.shuttingDown) {
+                return
+            }
+
+            throw error
+        }
     }
 
     // Start chess engine process
@@ -530,13 +602,12 @@ export class UCIEngine {
             token === 'readyok' || token === 'uciok'
 
         this.rl.on('line', (data: string) => {
-            const res: string[] = data.trim().split(/\s+/)
-
+            const res: string = data
             if (res.length === 0) {
                 return
             }
 
-            if (!this.started && res.find(r => engineReady(r))) {
+            if (!this.started && engineReady(res)) {
                 this.started = true
             }
 
@@ -587,6 +658,7 @@ export class UCIEngine {
 
     // Kill the chess engine process
     killProcess(): boolean {
+        this.shuttingDown = true
         return this.childProcess.kill('SIGTERM')
     }
 
@@ -595,4 +667,6 @@ export class UCIEngine {
     }
 
     hasStarted = (): boolean => this.started
+
+    ready = (): boolean => this.hasStarted() && this.isAlive()
 }

@@ -31,7 +31,7 @@ RUN cd Stockfish/src && make build
 FROM node:26.14.0-alpine3.25 AS server
 
 COPY --from=engine_build /git/SandalBotV2/build/src/SandalBotV2 /engines/engine
-COPY --from=stockfish_build /git/Stockfish/src/stockfish /engines/stockfish
+COPY --from=stockfish_build /git/Stockfish/src/stockfish /engines/engine
 
 RUN apk update && apk add websocat
 
@@ -84,3 +84,17 @@ RUN npm ci
 COPY server/ .
 
 CMD ["npx", "playwright", "test"]
+
+FROM node:26.14.0-alpine3.25 AS frontend_dev
+
+WORKDIR /app
+
+COPY client/package*.json ./
+
+EXPOSE 3000
+
+RUN npm ci
+
+COPY . .
+
+CMD ["sh", "-c", "npm ci && exec npm start"]
