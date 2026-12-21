@@ -1,60 +1,11 @@
-import axios from "axios"
 import Slider from "@ant-design/react-slick"
 import "slick-carousel/slick/slick.css" 
 import "slick-carousel/slick/slick-theme.css"
-import { useEffect, useState } from "react"
+import { useAppState } from "../state/AppState"
 
-export const LichessGames = ({ maxGames, finished }: { maxGames: number, finished: boolean }) => {
-    const [urls, setUrls] = useState<string[] | null>(null)
-
-    useEffect(() => {
-        getGames()
-    }, [])
-
-    const parsePGNs = (pgns: string): string[] => {
-        console.log(pgns)
-        const urls: string[] = []
-
-        const data = pgns
-        const lines = data.trim().split("\n")
-
-        for (let line of lines) {
-            if (line.length === 0)
-                continue
-
-            const info = line.split(" ")
-
-            if (info[0] === "[Site") {
-                const siteUrl = info[1].slice(1, -2)
-                const urlObj = new URL(siteUrl)
-                const embedUrl = urlObj.origin + "/embed" + urlObj.pathname
-                urls.push(embedUrl)
-            }
-        }
-
-        return urls
-    }
-
-    const getGames = () => {
-        axios.get(`https://lichess.org/api/games/user/SandalBot`, {
-            headers: {
-                Accept: 'application/x-chess-pgn'
-            },
-            params: {
-                max: maxGames,
-                finished: finished,
-                moves: false
-            }
-        })
-        .then(response => {
-            const apiUrls = parsePGNs(response.data)
-            console.log(apiUrls)
-            setUrls(apiUrls)
-        })
-        .catch(error => {
-            console.error(error)
-        })
-    }
+export const LichessGames = ({ finished }: { finished: boolean }) => {
+    const { gamesUrls } = useAppState()
+    const urls = finished ? gamesUrls?.past : gamesUrls?.current
 
     const settings = {
         dots: true,
@@ -81,8 +32,8 @@ export const LichessGames = ({ maxGames, finished }: { maxGames: number, finishe
                 dots: false
                 }
             }
-            ]
-        }
+        ]
+    }
         
     return (
         <div className="games">
