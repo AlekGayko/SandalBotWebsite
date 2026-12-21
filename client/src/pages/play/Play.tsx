@@ -31,8 +31,6 @@ export const Play = ({}) => {
         <div className="pageWrapper">
             <Nav />
             <main id="play">
-                <h1>Play SandalBot</h1>
-                <div className="horizontalLine"></div>
                 {
                     settingsConfirmed ? (
                         <PlayBoard firstMove={firstMove} back={back} time={time} increment={increment} />

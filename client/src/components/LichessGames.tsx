@@ -5,16 +5,11 @@ import "slick-carousel/slick/slick-theme.css"
 import { useEffect, useState } from "react"
 
 export const LichessGames = ({ maxGames, finished }: { maxGames: number, finished: boolean }) => {
-    const [pgns, setPgns] = useState<string[]>([])
     const [urls, setUrls] = useState<string[] | null>(null)
 
     useEffect(() => {
         getGames()
     }, [])
-
-    useEffect(() => {
-
-    }, [pgns])
 
     const parsePGNs = (pgns: string): string[] => {
         console.log(pgns)

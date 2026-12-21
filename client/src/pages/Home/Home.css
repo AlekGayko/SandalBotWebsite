@@ -1,217 +1,172 @@
-main {
-    gap: 0.5rem;
-    padding-top: 5rem;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-}
-
-section {
-    box-sizing: border-box;
-}
-
-.titleScreen {
-    width: 100%;
-    display: flex;
-    justify-content: space-evenly;
-    align-items: center;
-    min-height: 20rem;
-}
-
-.title {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-}
-
-.title h1 {
-    font-size: 3.5rem;
-    color: var(--opposite-color);
-}
-
-.title h2 {
-    color: var(--opposite-color);
-    margin-top: 1rem;
-    text-align: justify;
-}
-
-.options {
-    display: grid;
-    grid-template-rows: 50% 50%;
-    grid-template-columns: 50% 50%;
-    grid-gap: 10px;
-    align-items: center;
-}
-
-.option {
-    background-color: rgb(121, 206, 255);
-    padding: 1rem;
-    border-radius: 10px;
-    font-weight: 700;
-    text-align: center;
-    height: 5rem;
-    width: 10rem;
-    display: flex;;
-    align-items: center;
-    justify-content: center;
-}
-
-.option > a {
-    text-decoration: none;
-}
-
-.homeDetails {
-    display: flex;
-    flex-direction: column;
-    justify-content: start;
-    width: 100%;
-    gap: 1rem;
-    font-weight: 600;
-    font-size: 1.4rem;
-    padding-top: 0.5rem;
-    padding-bottom: 0.5rem;
-}
-
-.homeDetails > div {
-    display: flex;
-    gap: 1rem;
-}
-
-.homeDetails button {
-    text-decoration: none;
-    background-color: var(--secondary-color);
-    border: none;
-    padding: 0.5rem 0.6rem;
-    font-weight: 700;
-    font-size: 1.1rem;
-    border-radius: 3px;
-    cursor: pointer;
+#home {
+  gap: 1.75rem;
 }
 
 #elo {
-    display: flex;
-    justify-content: center;
-    width: 100%;
-    gap: 1.3rem;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  gap: 0.75rem;
 }
 
-#elo > div {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
+#elo > div:not(.verticalLine) {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  padding: 0.85rem 1rem;
+  background: rgba(9, 10, 22, 0.42);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
 }
 
-@media (max-width: 1500px) {
-    #elo {
-        gap: 0.75rem;
-    }
-
-    #home > section {
-        padding: 0;
-    }
+#elo h3 {
+  margin: 0;
+  font-size: 0.95rem;
 }
 
-@media (max-width: 1100px) {
-    #elo > div > h3 {
-        font-size: 0.9rem;
-    }
-
-    .titleScreen h1 {
-        font-size: 2rem;
-    }
-
-    .titleScreen h2 {
-        font-size: 1rem;
-    }
-
-    .homeDetails {
-        font-size: 1rem;
-        align-items: center;
-        text-align: center;
-    }
-
-    .homeDetails button {
-        font-size: 0.75rem;
-    }
+#elo h3:first-child {
+  color: rgba(248, 249, 255, 0.64);
+  font-weight: 550;
 }
 
-@media (max-width: 900px) {
-    #elo > div {
-        gap: 0.1rem;
-    }
-
-    #elo > div > h3 {
-        font-size: 0.7rem;
-    }
-
-    .titleScreen {
-        min-height: 15rem;
-    }
-    .titleScreen img {
-        height: 160px;
-    }
-
-    #home {
-        padding: 1.5rem 3rem;
-        gap: 1rem;
-    }
+#elo .verticalLine {
+  display: none;
 }
+
+.titleScreen {
+  width: 100%;
+  min-height: 310px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 0.42fr);
+  align-items: center;
+  gap: clamp(2rem, 7vw, 5rem);
+  padding: 1.5rem clamp(0.5rem, 3vw, 2rem);
+}
+
+.title {
+  min-width: 0;
+}
+
+.title h1 {
+  margin: 0;
+  font-size: clamp(2.5rem, 6vw, 4.8rem);
+  line-height: 1.02;
+  letter-spacing: -0.055em;
+}
+
+.title h1:nth-child(2) {
+  margin-top: 0.35rem;
+  color: var(--accent-color);
+  font-size: clamp(1.35rem, 3.2vw, 2.35rem);
+  letter-spacing: -0.035em;
+}
+
+.title h2 {
+  max-width: 620px;
+  margin: 1.25rem 0 0;
+  color: rgba(248, 249, 255, 0.68);
+  font-size: clamp(1rem, 1.6vw, 1.2rem);
+  font-weight: 450;
+  line-height: 1.65;
+}
+
+.titleScreen > img {
+  width: 100%;
+  height: auto;
+  max-height: 220px;
+  object-fit: contain;
+  filter: drop-shadow(0 22px 22px rgba(0, 0, 0, 0.35));
+}
+
+.homeDetails {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.1rem;
+  color: rgba(248, 249, 255, 0.72);
+  font-size: 1rem;
+}
+
+.homeDetails > div {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.homeDetails a {
+  text-decoration: none;
+}
+
+.homeDetails button {
+  min-height: 46px;
+  padding: 0.72rem 1.05rem;
+  color: var(--opposite-color);
+  background: var(--secondary-color);
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+  transition: transform 160ms ease, border-color 160ms ease, background-color 160ms ease;
+}
+
+.homeDetails button:hover {
+  transform: translateY(-2px);
+  background: #14172d;
+  border-color: rgba(216, 173, 93, 0.55);
+}
+
 @media (max-width: 700px) {
-    .titleScreen {
-        flex-direction: column;
-    }
+  #elo {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.45rem;
+  }
 
-    .titleScreen img {
-        height: 120px;
-    }
+  #elo > div:not(.verticalLine) {
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.7rem 0.3rem;
+    text-align: center;
+  }
 
-    .title {
-        text-align: center;
-    }
+  #elo h3 {
+    font-size: 0.72rem;
+  }
 
-    .title h2 {
-        text-align: center;
-    }
+  .titleScreen {
+    min-height: auto;
+    grid-template-columns: 1fr;
+    gap: 1.75rem;
+    padding: 1.2rem 0 0.6rem;
+    text-align: center;
+  }
+
+  .titleScreen > img {
+    grid-row: 1;
+    width: 105px;
+    margin: 0 auto;
+  }
+
+  .title h2 {
+    margin-inline: auto;
+  }
 }
 
-@media (max-width: 600px) {
-    .homeDetails button {
-        padding: 0.5rem 0.4rem;
-    }
+@media (max-width: 480px) {
+  .homeDetails > div,
+  .homeDetails button,
+  .homeDetails a {
+    width: 100%;
+  }
 
-    .titleScreen img {
-        height: 100px;
-    }
-
-    #elo {
-        align-items: center;
-    }
-
-    #elo > div > h3 {
-        font-size: 0.6rem;
-    }
-}
-
-@media (max-width: 500px) {
-    .homeDetails {
-        font-size: 1rem;
-    }
-
-    .homeDetails > div {
-        flex-direction: column;
-    }
-
-    .homeDetails button {
-        padding: 0.5rem 0.6rem;
-    }
-
-    #home {
-        padding: 1.5rem 1.5rem;
-    }
-
-    
-
-    .title h1 {
-        font-size: 1.5rem;
-    }
+  .homeDetails > div {
+    display: grid;
+  }
 }

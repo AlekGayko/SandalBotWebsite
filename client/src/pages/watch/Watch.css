@@ -1,68 +1,111 @@
-main {
-    padding-top: 2rem;
-    padding-bottom: 3rem;
-}
-
-iframe {
-    height: 450px;
-    display: block;
-
-}
-
-.games {
-    padding: auto;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-}
-
-.slick-slider {
-    width: 900px;
-}
-
-.slick-list {
-    overflow-y: hidden;
-}
-
-.slick-slide {
-    overflow-x: hidden;
-}
-
-.slick-dots li.slick-active button::before {
-    color: var(--opposite-color) !important;
-}
-
-.slick-dots {
-    margin: 0 auto;
+#watch {
+  gap: 1rem;
 }
 
 #watch > h2 {
-    text-align: center;
+  width: 100%;
+  margin: 0.5rem 0 0;
+  font-size: clamp(1.4rem, 3vw, 1.9rem);
+  text-align: center;
 }
 
-@media (max-width: 1400px) {
-    .slick-slider {
-        max-width: 700px;
-    }
+.games {
+  width: 100%;
+  min-height: 470px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-@media (max-width: 1150px) {
-    .slick-slider {
-        max-width: 300px;
-    }
-    
-    .slick-list {
-        max-height: 370px;
-        max-width: 285px;
-    }
+.games > p {
+  color: rgba(248, 249, 255, 0.62);
 }
 
-@media (max-width: 500px) {
-    .slick-slider {
-        max-width: 200px;
-    }
+.slick-slider {
+  width: min(100%, 760px);
+}
 
-    .slick-list {
-        max-height: 290px;
-    }
+.slick-list {
+  overflow: hidden;
+}
+
+.slick-slide > div {
+  display: flex !important;
+  justify-content: center;
+}
+
+.game {
+  width: min(100%, 700px);
+  height: 450px;
+  display: block;
+  overflow: hidden;
+  background: #111;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.24);
+}
+
+.slick-prev,
+.slick-next {
+  z-index: 2;
+  width: 38px;
+  height: 38px;
+}
+
+.slick-prev {
+  left: -45px;
+}
+
+.slick-next {
+  right: -45px;
+}
+
+.slick-prev::before,
+.slick-next::before {
+  color: rgba(248, 249, 255, 0.85);
+  font-size: 28px;
+}
+
+.slick-dots {
+  bottom: -34px;
+}
+
+.slick-dots li button::before {
+  color: rgba(248, 249, 255, 0.4);
+}
+
+.slick-dots li.slick-active button::before {
+  color: var(--opposite-color) !important;
+}
+
+@media (max-width: 1000px) {
+  .slick-prev {
+    left: 8px;
+  }
+
+  .slick-next {
+    right: 8px;
+  }
+
+  .slick-prev::before,
+  .slick-next::before {
+    color: white;
+    text-shadow: 0 2px 8px #000;
+  }
+}
+
+@media (max-width: 620px) {
+  .games {
+    min-height: 410px;
+  }
+
+  .game {
+    height: 390px;
+    border-radius: 9px;
+  }
+
+  .slick-prev,
+  .slick-next {
+    display: none !important;
+  }
 }
