@@ -1,41 +1,11 @@
-import { useEffect, useState } from 'react'
 import Nav from '../../components/Nav'
 import './Home.css'
 import Footer from '../../components/Footer'
 import axios from 'axios'
-
-type Ratings = {
-    bullet: number | null,
-    blitz: number | null,
-    rapid: number | null
-}
+import { useAppState } from '../../state/AppState'
 
 export const Home = () => {
-    const [ratings, setRatings] = useState<Ratings>({
-        bullet: null, blitz: null, rapid: null
-    })
-    
-    useEffect(() => {
-        type APIRatings = {
-            perfs: {
-                bullet: { rating: number },
-                blitz: { rating: number },
-                rapid: { rating: number },
-            }
-        }
-        axios.get<APIRatings>("https://lichess.org/api/user/SandalBot")
-        .then((response) => {
-            setRatings({
-                bullet: response.data.perfs.bullet.rating,
-                blitz: response.data.perfs.blitz.rating,
-                rapid: response.data.perfs.rapid.rating 
-            })
-        })
-        .catch((error) => {
-            console.error(error)
-        })
-    }, [])
-
+    const { ratings } = useAppState()
     const downloadBinary = () => {
         axios.get<Blob>('/download-engine', {
             responseType: 'blob'
@@ -62,35 +32,17 @@ export const Home = () => {
                 <section id="elo">
                     <div>
                         <h3>Bullet Rating: </h3>
-                        {
-                            ratings.bullet ? (
-                                <h3>{ratings.bullet}</h3>
-                            ) : (
-                                <div className="loader" style={{height: "1.5rem", width: "1.5rem"}}></div>
-                            )
-                        }
+                        <h3>{ratings.bullet ?? "-"}</h3>
                     </div>
                     <div className="verticalLine"></div>
                     <div>
                         <h3>Blitz Rating: </h3>
-                        {
-                            ratings.blitz ? (
-                                <h3>{ratings.blitz}</h3>
-                            ) : (
-                                <div className="loader" style={{height: "1.5rem", width: "1.5rem"}}></div>
-                            )
-                        }
+                        <h3>{ratings.blitz ?? "-"}</h3>
                     </div>
                     <div className="verticalLine"></div>
                     <div>
                         <h3>Rapid Rating: </h3>
-                        {
-                            ratings.rapid ? (
-                                <h3>{ratings.rapid}</h3>
-                            ) : (
-                                <div className="loader" style={{height: "1.5rem", width: "1.5rem"}}></div>
-                            )
-                        }
+                        <h3>{ratings.rapid ?? "-"}</h3>
                     </div>
                 </section>
                 <section className="titleScreen">
