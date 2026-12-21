@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 
-const socketUrl = `wss://${window.location.hostname}/ws/`
+const socketProtocol = window.location.protocol === "https:" ? "wss:" : "ws:"
+const socketUrl = `${socketProtocol}//${window.location.host}/ws/`
 
 export const useChessSocket = (initMessage: any, onMessage: (event: MessageEvent<any>) => void) => {
     const socketRef = useRef<WebSocket | null>(null)

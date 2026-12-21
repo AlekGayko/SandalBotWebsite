@@ -1,159 +1,150 @@
-section {
-    box-sizing: border-box;
-    padding: 0 10%;
-}
-
-.links {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    gap: 2rem;
-}
-
-.links > a {
-    text-decoration: none;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    font-weight: 600;
-}
-
-.links > a > i {
-    margin-right: 0.5rem;
-    font-size: 1.5rem;
-}
-
-.enginepart {
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    margin: 0;
-}
-
-.enginepart > .partList {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
-
-.enginepart img {
-    width: 500px;
-    border: none;
-    border-radius: 15px;
-    margin: 0.5rem auto;
+.pageWrapper > main .enginepart {
+  width: 100%;
+  scroll-margin-top: 90px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.9rem;
 }
 
 .enginepart h1 {
-    margin-bottom: 0.75rem;
+  margin: 0;
+  color: var(--accent-color);
+  font-size: clamp(1.7rem, 4vw, 2.4rem);
+  letter-spacing: -0.025em;
+}
+
+.enginepart h3 {
+  margin: 0;
+  color: var(--opposite-color);
+  font-size: 1.1rem;
 }
 
 .enginepart p {
-    text-align: justify;
+  margin: 0;
+  color: rgba(248, 249, 255, 0.72);
+  line-height: 1.75;
+}
+
+.enginepart a,
+.links a {
+  color: var(--opposite-color);
+  text-decoration-color: rgba(216, 173, 93, 0.62);
+  text-underline-offset: 0.18em;
+}
+
+.enginepart a:hover,
+.links a:hover {
+  color: var(--accent-color);
+}
+
+.enginepart > .partList {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
 }
 
 .paragraph {
-    margin: 0.5rem 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-}
-
-.paragraph > h3 {
-    text-align: start;
-    width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 1.1rem;
+  background: rgba(9, 10, 22, 0.28);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
 }
 
 .paragraph ul {
-    list-style-position: inside;
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding-left: 1.2rem;
 }
 
-.partcontainer {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    padding-right: 0rem;
+.paragraph li {
+  color: rgba(248, 249, 255, 0.72);
+  line-height: 1.55;
+}
+
+.partcontainer,
+.partcontainer > div {
+  min-width: 0;
 }
 
 .partcontainer > div {
-    display: flex;
-    gap: 2rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(180px, 0.75fr);
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.enginepart img {
+  width: 100%;
+  max-width: 470px;
+  height: auto;
+  margin: 0.35rem auto;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.2);
 }
 
 img[src="transpositionExample.png"] {
-    width: 18rem;
+  max-width: 280px;
 }
 
-@media (max-width: 1100px) {
-    .enginepart img {
-        width: 300px;
-    }
-
-    .partcontainer > div {
-        flex-direction: column;
-    }
-
-    .links {
-        gap: 1rem;
-    }
-
-    .links > a {
-        font-size: 0.9rem;
-    }
+.links {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.65rem;
 }
 
-@media (max-width: 900px) {
-    .links {
-        display: grid;
-        grid-template-rows: repeat(2, 1fr);
-        grid-template-columns: repeat(2, 1fr);
-    }
-    .links > a  {
-        font-size: 1rem;
-    }
+.links > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 42px;
+  padding: 0.55rem 0.8rem;
+  background: rgba(9, 10, 22, 0.45);
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+}
 
-    .links > a > i {
-        font-size: 1rem;
-    }
+.links > a:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.links > a > i {
+  font-size: 1.1rem;
 }
 
 @media (max-width: 700px) {
-    .enginepart {
-        padding: 0;
-    }
-    .enginepart img {
-        width: 250px;
-    }
+  .partcontainer > div {
+    grid-template-columns: 1fr;
+  }
 
-    .links {
-        gap: 0.5rem;
-    }
+  .enginepart p {
+    line-height: 1.65;
+  }
 
-    .links > a {
-        font-size: 0.75rem;
-    }
+  .paragraph {
+    padding: 0.9rem;
+  }
+
+  .links {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
-@media (max-width: 500px) {
-    .links {
-        display: flex;
-        flex-direction: column;
-    }
-
-    .links > a {
-        font-size: 1rem;
-    }
-
-    .links > a > i {
-        font-size: 1.3rem;
-    }
-
-    img[src="transpositionExample.png"] {
-        width: 10rem;
-    }
-
-    .enginepart img {
-        width: 200px;
-    }
+@media (max-width: 420px) {
+  .links {
+    grid-template-columns: 1fr;
+  }
 }

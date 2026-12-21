@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Chessboard } from "react-chessboard"
 import { Chess, Move, type Color, type Square } from "chess.js"
 import GameOverDialogue from "./GameOverDialogue"
@@ -11,24 +11,22 @@ const MoveList = ({ game, setFen, quitGame, back }: {
 }) => {
     const [moves, setMoves] = useState<string[]>([])
     const [visualGame] = useState<Chess>(new Chess())
-    const [fillerSquares, setFillerSquares] = useState<number[]>([])
-    const movesRef = React.createRef<HTMLDivElement>()
+    const movesRef = useRef<HTMLDivElement>(null)
 
     useEffect(() => {
         visualGame.loadPgn(game.pgn())
         setMoves(game.history())
-        setFillerSquares(generateFillerSquares(game.history()))
     }, [game])
 
-    useEffect(() => {
-        scrollToBottom()
-    }, [fillerSquares])
+    useLayoutEffect(() => {
+        const moveList = movesRef.current
 
-    const scrollToBottom = () => {
-        if (movesRef.current) {
-            movesRef.current.scrollTop = movesRef.current.scrollHeight
+        if (moveList) {
+            const rowHeight = moveList.firstElementChild?.getBoundingClientRect().height ?? 0
+            const maxScroll = moveList.scrollHeight - moveList.clientHeight
+            moveList.scrollTop = rowHeight ? Math.round(maxScroll / rowHeight) * rowHeight : maxScroll
         }
-    }
+    }, [moves])
 
     const goBack = () => {
         const moveIndex = visualGame.history().length - 1
@@ -60,18 +58,6 @@ const MoveList = ({ game, setFen, quitGame, back }: {
             goForward()
     }
 
-    const generateFillerSquares = (newMoves: string[]) => {
-        let fillerSquares = []
-        if (newMoves.length < 12 * 2) {
-            for (let i = 0; i < (12 * 2 - newMoves.length); i++) {
-                fillerSquares.push(0)
-            }
-        } else if (newMoves.length % 2 === 1) {
-            fillerSquares.push(0)
-        }
-        return fillerSquares
-    }
-
     return (
         <>
             <button id="back" onClick={() => {quitGame(); back()}}>
@@ -87,11 +73,6 @@ const MoveList = ({ game, setFen, quitGame, back }: {
                             }
                             return <div key={key} className="move" style={style}>{move}</div>
                         })
-                    }
-                    {
-                        fillerSquares.map((_, index) => (
-                            <div key={visualGame.history().length + index} className="move"></div>
-                        ))
                     }
                 </div>
                 <div className="navButtons">
@@ -110,7 +91,7 @@ const MoveList = ({ game, setFen, quitGame, back }: {
 const Time = ({ time, side, turn, gameOver }:
         { time: number, side: Color, turn: Color, gameOver: boolean }
     ) => {
-    const timeSeconds = Math.floor(time / 1000)
+    const timeSeconds = Math.floor(Math.max(time, 0) / 1000)
     const formattedTime = Math.floor(timeSeconds / 60) + ":" 
         + (timeSeconds % 60 < 10 ? "0" + timeSeconds % 60 : timeSeconds % 60)
     const cssColor = side === "w" ? "white": "black"

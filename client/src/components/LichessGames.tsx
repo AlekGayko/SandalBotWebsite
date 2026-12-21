@@ -12,6 +12,7 @@ export const LichessGames = ({ maxGames, finished }: { maxGames: number, finishe
     }, [])
 
     const parsePGNs = (pgns: string): string[] => {
+        console.log(pgns)
         const urls: string[] = []
 
         const data = pgns
@@ -26,7 +27,7 @@ export const LichessGames = ({ maxGames, finished }: { maxGames: number, finishe
             if (info[0] === "[Site") {
                 const siteUrl = info[1].slice(1, -2)
                 const urlObj = new URL(siteUrl)
-                const embedUrl = urlObj.origin + "/embed/game" + urlObj.pathname
+                const embedUrl = urlObj.origin + "/embed" + urlObj.pathname
                 urls.push(embedUrl)
             }
         }
@@ -35,9 +36,19 @@ export const LichessGames = ({ maxGames, finished }: { maxGames: number, finishe
     }
 
     const getGames = () => {
-        axios.get(`https://lichess.org/api/games/user/SandalBot?max=${maxGames}&moves=false&finished=${finished}`)
+        axios.get(`https://lichess.org/api/games/user/SandalBot`, {
+            headers: {
+                Accept: 'application/x-chess-pgn'
+            },
+            params: {
+                max: maxGames,
+                finished: finished,
+                moves: false
+            }
+        })
         .then(response => {
             const apiUrls = parsePGNs(response.data)
+            console.log(apiUrls)
             setUrls(apiUrls)
         })
         .catch(error => {

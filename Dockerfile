@@ -82,7 +82,7 @@ RUN apk add --no-cache openssl
 RUN mkdir -p etc/ssl && \
     openssl req -x509 -newkey rsa:4096 \
         -keyout etc/ssl/sandalbot_app.key \
-        -out etc/ssl/sandalbot_app.csr \
+        -out etc/ssl/sandalbot_app_chain.crt \
         -sha256 \
         -days 365 \
         -nodes \
