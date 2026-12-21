@@ -1,6 +1,4 @@
 import { useState } from "react"
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faChessKing } from '@fortawesome/free-solid-svg-icons'
 
 type Side = "w" | "b" | "w-b"
 type Time = number
