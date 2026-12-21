@@ -95,6 +95,4 @@ EXPOSE 3000
 
 RUN npm ci
 
-COPY . .
-
-CMD ["sh", "-c", "npm ci && exec npm start"]
+CMD ["sh", "-c", "npm ci && exec npm run dev"]

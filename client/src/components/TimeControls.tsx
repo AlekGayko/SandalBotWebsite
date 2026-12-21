@@ -1,13 +1,22 @@
 import { useState } from "react"
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { faChessKing } from '@fortawesome/free-solid-svg-icons'
 
 type Side = "w" | "b" | "w-b"
 type Time = number
+
+const KingIcon = ({ side }: { side: Side }) => {
+    const name = side === "w" ? "whiteKing" : "blackKing"
+    return (
+        <i className={`fa-solid fa-chess-king ${name}`} />
+    )
+}
 
 export const TimeControls = ({ submit }: { submit: (side: Side, time: Time, increment: Time) => void }) => {
     const times: Time[] = Array.from({length : 10}, (v, i) => i + 1)
     const increments: Time[] = [0].concat(Array.from({length : 10}, (v, i) => i + 1))
     
-    const [timeIdx, setTimeIdx] = useState<Time>(5)
+    const [timeIdx, setTimeIdx] = useState<Time>(4)
     const [incIdx, setIncIdx] = useState<Time>(3)
     const [side, setSide] = useState<Side>("w")
 
@@ -33,15 +42,15 @@ export const TimeControls = ({ submit }: { submit: (side: Side, time: Time, incr
             </div>
             <div className="sideSelect">
                 <button type="submit" onClick={() => setSide("b")}>
-                    <i className="fa-solid fa-chess-king blackKing" id="b" />
+                    <KingIcon side={"b"} />
                 </button>
                 <button type="submit" onClick={() => setSide("w-b")}>
-                    <i className="fa-solid fa-chess-king blackKing"></i>
+                    <KingIcon side={"b"} />
                     /
-                    <i className="fa-regular fa-chess-king whiteKing"></i>
+                    <KingIcon side={"w"} />
                 </button>
                 <button type="submit" onClick={() => setSide("w")}>
-                    <i className="fa-regular fa-chess-king whiteKing" id="w" />
+                    <KingIcon side={"w"} />
                 </button>
             </div>
         </form>

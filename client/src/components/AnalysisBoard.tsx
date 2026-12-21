@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react"
 import { Chessboard } from "react-chessboard"
-import { Chess, Move, type Color } from "chess.js"
+import { Chess, Move, type Color, type Piece, type PieceSymbol, type Square } from "chess.js"
 import FenParser from "@chess-fu/fen-parser"
 import { useChessSocket } from "./ws.ts"
 
 type Evaluation = {
     type: "mate" | "cp",
-    value: number | string
+    value: string
 }
 
 const EvalBar = ({ game, evaluation }: { game: Chess, evaluation: Evaluation | null }) => {
@@ -27,7 +27,8 @@ const EvalBar = ({ game, evaluation }: { game: Chess, evaluation: Evaluation | n
         const numEval: number = parseFloat(score)
 
         if (type === "mate") {
-            setScore(`M${Math.abs(score)}`)
+            const numMateMoves: number = parseInt(score)
+            setScore(`M${Math.abs(numMateMoves)}`)
             setEvalBarStyle({ color: numEval >= 0 ? "black" : "white", top: numEval >= 0 ? "97.5%" : "2.5%" })
             setEvalHeight(numEval >= 0 ? 0 : 100)
         } else if (type === "cp") {
@@ -136,7 +137,7 @@ export const AnalysisBoard = () => {
         if (type === "mate") {
             setEvaluation({
                 type,
-                value: whiteScore
+                value: `${whiteScore}`
             })
         } else if (type === "cp") {
             const sign = whiteScore >= 0 ? "+" : ""
@@ -147,14 +148,14 @@ export const AnalysisBoard = () => {
         }
     }
 
-    const transformPv = (pv) => {
+    const transformPv = (pv: string[]) => {
         if (!pv || !pv?.length) {
             setPv(null)
         }
 
         const chess = new Chess(game.fen())
-        let transformedPV = ""
-        pv.forEach((pvMove, idx) => {
+        let transformedPV: string = ""
+        pv.forEach((pvMove: string, idx) => {
             const move = chess.move(pvMove)
 
             if (idx % 2 === 0)
@@ -180,19 +181,25 @@ export const AnalysisBoard = () => {
         }
     }
 
-    const changeTurn = (side) => {
+    const changeTurn = (side: Color) => {
         const tempGame = new Chess(game.fen())
         tempGame.setTurn(side)
         setGame(tempGame)
     }
 
-    const onDrop = (sourceSquare, targetSquare, piece) => {
+    const onDrop = (sourceSquare: Square, targetSquare: Square, piece: string) => {
         try {
             const [color, type] = piece
 
+            if (!color || !type) 
+                return false
+
             const tempGame = new Chess(game.fen())
             tempGame.remove(sourceSquare)
-            tempGame.put({ type: type.toLowerCase(), color }, targetSquare)
+            tempGame.put({ 
+                type: type.toLowerCase() as PieceSymbol, 
+                color: color as Color 
+            }, targetSquare)
 
             setGame(tempGame)
 
@@ -203,7 +210,7 @@ export const AnalysisBoard = () => {
         }
     }
 
-    const onSquareClick = (square) => {
+    const onSquareClick = (square: Square) => {
         try {
             if (!selectedSidePiece) {
                 return
@@ -211,7 +218,7 @@ export const AnalysisBoard = () => {
             const { type, color } = selectedSidePiece
 
             const tempGame = new Chess(game.fen())
-            tempGame.put({ type: type.toLowerCase(), color: color }, square)
+            tempGame.put({ type: type.toLowerCase() as PieceSymbol, color: color }, square)
             setGame(tempGame)
 
             setSelectedSidePiece(null)
@@ -242,8 +249,11 @@ export const AnalysisBoard = () => {
         
     }
 
-    const switchSides = (event) => {
+    const switchSides = (event: React.ChangeEvent<HTMLSelectElement>) => {
         const newSide = event.target.value
+
+        if (newSide !== "w" && newSide !== "b")
+            return
 
         changeTurn(newSide)
     }
@@ -279,15 +289,15 @@ export const AnalysisBoard = () => {
             <div className="sideMenuAnalysis">
                 <div className="depth-pv">
                     <div>
-                        {info ? (evaluation.type === "mate" ? " " : `Depth=${info.depth}` ): " - "}
+                        {info ? (evaluation?.type === "mate" ? " " : `Depth=${info.depth}` ): " - "}
                     </div>
                     <div className="eval-pv-container">
                         <div className="eval" style={{ 
-                            backgroundColor: evaluation?.value >= 0 ? "white" : "black", 
-                            color:  evaluation?.value >= 0 ? "black" : "white" 
+                            backgroundColor: evaluation && parseFloat(evaluation?.value) >= 0 ? "white" : "black", 
+                            color:  evaluation && parseFloat(evaluation?.value) >= 0 ? "black" : "white" 
                         }}>{ 
                             evaluation ? (
-                                evaluation.type === "mate" ? `M${Math.abs(evaluation.value)}` : evaluation.value
+                                evaluation?.type === "mate" ? `M${Math.abs(parseInt(evaluation?.value))}` : evaluation.value
                             ) : "-"
                         }</div>
                         <div className="pv">{pv ?? " - "}</div>

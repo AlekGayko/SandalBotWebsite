@@ -1,6 +1,11 @@
-const GameOverDialogue = ({ result: { type, winningSide, losingSide, botWon } }:
-    { result: { type: string, winningSide: string, losingSide: string, botWon: boolean} }
+const GameOverDialogue = ({ result }:
+    { result: { type: string, winningSide: string, losingSide: string, botWon: boolean } | null }
 ) => {    
+    if (!result) {
+        return null
+    }
+
+    const { type, winningSide, losingSide, botWon } = result
     const style = { color: botWon ? "red" : "green"}
 
     switch (type) {
