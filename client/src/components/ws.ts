@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react"
 
 const socketUrl = `wss://${window.location.hostname}/ws/`
 
-export const useChessSocket = (initMessage, onMessage) => {
-    const socketRef = useRef(null)
+export const useChessSocket = (initMessage: any, onMessage: (event: MessageEvent<any>) => void) => {
+    const socketRef = useRef<WebSocket | null>(null)
     const onMessageRef = useRef(onMessage)
 
     const [isConnected, setIsConnected] = useState(false)
@@ -43,7 +43,7 @@ export const useChessSocket = (initMessage, onMessage) => {
         }
     }, [reconnectAttempt])
 
-    const sendMessage = (msg) => {
+    const sendMessage = (msg: any) => {
         const jsonStr = JSON.stringify(msg)
 
         if (socketRef.current?.readyState === WebSocket.OPEN) {

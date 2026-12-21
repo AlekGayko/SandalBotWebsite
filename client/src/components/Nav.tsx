@@ -1,6 +1,4 @@
-import React from "react";
-
-function Nav() {
+const Nav = () => {
     return (
         <nav id="navbar">
             <a href="/">
@@ -15,4 +13,4 @@ function Nav() {
     )
 }
 
-export default Nav;
+export default Nav

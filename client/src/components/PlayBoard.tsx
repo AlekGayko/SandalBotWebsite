@@ -1,14 +1,18 @@
 import React, { useEffect, useRef, useState } from "react"
 import { Chessboard } from "react-chessboard"
-import { Chess } from "chess.js"
+import { Chess, Move, type Color, type Square } from "chess.js"
 import GameOverDialogue from "./GameOverDialogue"
 import { useChessSocket } from "./ws"
+import type { PromotionPieceOption } from "react-chessboard/dist/chessboard/types"
 
-const MoveList = ({ game, fen, setFen, quitGame, back }) => {
-    const [moves, setMoves] = useState([])
-    const [visualGame, setVisualGame] = useState(new Chess())
-    const [fillerSquares, setFillerSquares] = useState([])
-    const movesRef = React.createRef()
+const MoveList = ({ game, setFen, quitGame, back }: {
+    game: Chess, fen: string, setFen: (str: string) => void, 
+    quitGame: () => void, back: () => void
+}) => {
+    const [moves, setMoves] = useState<string[]>([])
+    const [visualGame] = useState<Chess>(new Chess())
+    const [fillerSquares, setFillerSquares] = useState<number[]>([])
+    const movesRef = React.createRef<HTMLDivElement>()
 
     useEffect(() => {
         visualGame.loadPgn(game.pgn())
@@ -56,7 +60,7 @@ const MoveList = ({ game, fen, setFen, quitGame, back }) => {
             goForward()
     }
 
-    const generateFillerSquares = (newMoves) => {
+    const generateFillerSquares = (newMoves: string[]) => {
         let fillerSquares = []
         if (newMoves.length < 12 * 2) {
             for (let i = 0; i < (12 * 2 - newMoves.length); i++) {
@@ -85,7 +89,7 @@ const MoveList = ({ game, fen, setFen, quitGame, back }) => {
                         })
                     }
                     {
-                        fillerSquares.map((element, index) => (
+                        fillerSquares.map((_, index) => (
                             <div key={visualGame.history().length + index} className="move"></div>
                         ))
                     }
@@ -101,7 +105,11 @@ const MoveList = ({ game, fen, setFen, quitGame, back }) => {
     )
 }
 
-const Time = ({ time, side, turn, gameOver }) => {
+
+
+const Time = ({ time, side, turn, gameOver }:
+        { time: number, side: Color, turn: Color, gameOver: boolean }
+    ) => {
     const timeSeconds = Math.floor(time / 1000)
     const formattedTime = Math.floor(timeSeconds / 60) + ":" 
         + (timeSeconds % 60 < 10 ? "0" + timeSeconds % 60 : timeSeconds % 60)
@@ -119,21 +127,43 @@ const Time = ({ time, side, turn, gameOver }) => {
     )
 }
 
-export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
+type Result = {
+    type: string,
+    winningSide: "White" | "Black",
+    losingSide: "White" | "Black",
+    botWon: boolean
+}
+
+type OptionSquares = { 
+    [moveTo: string]: { 
+        background: string, 
+        borderRadius?: string 
+    } 
+}
+
+type RightClickedSquares = {
+    [square: string]: {
+        backgroundColor: string
+    } | undefined
+}
+
+export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
+        { firstMove: Color, time: number, increment: number, back: () => void }
+    ) => {
     const timeMs = time * 60 * 1000
     const [game, setGame] = useState(new Chess())
     const [fen, setFen] = useState((new Chess()).fen())
     const [showPromotionDialog, setShowPromotionDialog] = useState(false)
     const [orientation, setOrientation] = useState(userColor)
-    const [optionSquares, setOptionSquares] = useState(null)
+    const [optionSquares, setOptionSquares] = useState<OptionSquares | null>(null)
 
-    const [promotionToSquare, setPromotionToSquare] = useState(null)
-    const [leftClickedSquare, setLeftClickedSquare] = useState(null)
-    const [rightClickedSquares, setRightClickedSquares] = useState({})
+    const [promotionToSquare, setPromotionToSquare] = useState<Square | null>(null)
+    const [leftClickedSquare, setLeftClickedSquare] = useState<Square | null>(null)
+    const [rightClickedSquares, setRightClickedSquares] = useState<RightClickedSquares>({})
     const [times, setTimes] = useState({ w: timeMs, b: timeMs })
 
     const [gameOver, setGameOver] = useState(false)
-    const [result, setResult] = useState(null)
+    const [result, setResult] = useState<Result | null>(null)
 
     const gameStartMsg = {
         type: 'game',
@@ -148,10 +178,10 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
         }
     }
 
-    const { isConnected, sendMessage, reconnect } = useChessSocket(gameStartMsg, (event) => {
+    const { isConnected, sendMessage } = useChessSocket(gameStartMsg, (event) => {
         try {
             const jsonMsg = JSON.parse(event.data)
-
+            
             switch (jsonMsg.type) {
                 case "ack":
                     const { state: ackState } = jsonMsg
@@ -181,7 +211,7 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
     }, [game])
 
     useEffect(() => {
-        setGameOver()
+        setGameOver(!isConnected)
     }, [isConnected])
 
     const gameRef = useRef(game)
@@ -263,7 +293,7 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
         }
     }
     
-    const makeMove = (move) => {
+    const makeMove = (move: string) => {
         incrementTime()
 
         if (game.turn() === userColor) {
@@ -288,7 +318,7 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
         const winningSide = game.turn() === "b" ? "White" : "Black"
         const losingSide = winningSide === "White" ? "Black" : "White"
         const botWon = !isBotTurn()
-        let result = null
+        let result: Result
 
         if (game.isCheckmate()) {
             result = { type: "Checkmate", winningSide: winningSide, losingSide: losingSide, botWon: botWon }
@@ -300,17 +330,17 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
             result = { type: "InsufficientMaterial", winningSide: winningSide, losingSide: losingSide, botWon: botWon }
         } else if (game.isDraw()) {
             result = { type: "FiftyMoveRule", winningSide: winningSide, losingSide: losingSide, botWon: botWon }
+        } else {
+            return
         }
 
-        if (result) {
-            setGameOver(true)
-            setResult(result)
+        setGameOver(true)
+        setResult(result)
 
-            quitGame()
-        }
+        quitGame()
     }
 
-    const getMoveOptions = (square) => {
+    const getMoveOptions = (square: Square) => {
         const moves = game.moves({
             square,
             verbose: true
@@ -321,11 +351,11 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
             return false
         }
 
-        const newSquares = {}
+        const newSquares: OptionSquares = {}
 
         moves.forEach(move => {
             newSquares[move.to] = {
-                background: game.get(move.to) && game.get(move.to).color !== game.get(square).color 
+                background: game.get(move.to) && game.get(move.to)?.color !== game.get(square)?.color 
                 ? "radial-gradient(circle, rgba(0,0,0,.1) 85%, transparent 85%)" 
                 : "radial-gradient(circle, rgba(0,0,0,.1) 25%, transparent 25%)",
                 borderRadius: "50%"
@@ -341,7 +371,7 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
         return true
     }
 
-    const onSquareClick = (square) => {
+    const onSquareClick = (square: Square) => {
         setRightClickedSquares({})
 
         // If not users turn or game over
@@ -363,8 +393,8 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
         }
 
         // check if valid move before showing dialog
-        const moves = game.moves({
-            leftClickedSquare,
+        const moves: Move[] = game.moves({
+            square: leftClickedSquare,
             verbose: true
         })
         const foundMove = moves.find(m => m.from === leftClickedSquare && m.to === square)
@@ -394,7 +424,7 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
         }
     }
 
-    const onSquareRightClick = (square) => {
+    const onSquareRightClick = (square: Square) => {
         const colour = "rgba(255, 73, 73, 0.62)"
 
         setRightClickedSquares({
@@ -405,17 +435,18 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
         })
     }
 
-    const onPromotionPieceSelect = (piece, promoteFromSquare, promoteToSquare) => {
+    const onPromotionPieceSelect = (piece: PromotionPieceOption | undefined, promoteFromSquare?: Square, promoteToSquare?: Square) => {
+        if (!piece || !promoteFromSquare || promoteToSquare) {
+            return false
+        }
+
         if (isBotTurn()) {
             return false
         }
+
         // if no piece passed then user has cancelled dialog, don't make move and reset
         if (piece) {  
-            makeMove({
-                from: promoteFromSquare,
-                to: promoteToSquare,
-                promotion: piece[1].toLowerCase()
-            })
+            makeMove(`${promoteFromSquare}${promoteToSquare}${piece.toLowerCase()}`)
         }
 
         setLeftClickedSquare(null)
@@ -454,9 +485,10 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }) => {
         <div className="playContainer">
             <div className="boardContainerPlay">
                 <Time time={times[orientation === "w" ? "b" : "w"]} side={orientation === "w" ? "b" : "w"} gameOver={gameOver} turn={game.turn()} />
-                <Chessboard id="ClickToMove" position={fen} boardOrientation={orientation === "w" ? "white" : "black"} arePiecesDraggable={false} onSquareClick={onSquareClick} 
-                    onSquareRightClick={onSquareRightClick} onPromotionPieceSelect={onPromotionPieceSelect} 
-                    customSquareStyles={customSquareStyles} promotionToSquare={promotionToSquare} showPromotionDialog={showPromotionDialog} 
+                <Chessboard id="ClickToMove" position={fen} boardOrientation={orientation === "w" ? "white" : "black"} 
+                    arePiecesDraggable={false} onSquareClick={onSquareClick} onSquareRightClick={onSquareRightClick} 
+                    onPromotionPieceSelect={onPromotionPieceSelect} customSquareStyles={customSquareStyles} 
+                    promotionToSquare={promotionToSquare} showPromotionDialog={showPromotionDialog} 
                 />
                 <Time time={times[orientation]} side={orientation} gameOver={gameOver} turn={game.turn()} />
                 <div id="flipContainer">

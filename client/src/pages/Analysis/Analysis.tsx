@@ -1,10 +1,9 @@
-import React from 'react';
-import Nav from '../../components/Nav';
-import Footer from '../../components/Footer';
-import { AnalysisBoard } from '../../components/AnalysisBoard';
-import "./Analysis.css";
+import Nav from '../../components/Nav'
+import Footer from '../../components/Footer'
+import { AnalysisBoard } from '../../components/AnalysisBoard'
+import "./Analysis.css"
 
-function Analysis() {
+export const Analysis = () => {
     return (
         <div className="pageWrapper">
             <Nav />
@@ -18,4 +17,4 @@ function Analysis() {
     )
 }
 
-export default Analysis;
+export default Analysis

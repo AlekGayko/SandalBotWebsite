@@ -1,48 +1,42 @@
 {
-  "name": "client",
-  "version": "0.1.0",
+  "name": "client2",
   "private": true,
-  "proxy": "https://nginx:443",
-  "dependencies": {
-    "@chess-fu/fen-parser": "^1.1.4",
-    "axios": "^1.7.9",
-    "chess": "^1.2.2",
-    "chess.js": "^1.4.0",
-    "cra-template": "1.2.0",
-    "dotenv": "^16.4.7",
-    "pgn-parser": "^2.2.0",
-    "react": "^18.0.0",
-    "react-chessboard": "^4.7.3",
-    "react-dom": "^18.0.0",
-    "react-router-dom": "^7.1.0",
-    "react-scripts": "5.0.1",
-    "react-slick": "^0.30.3",
-    "slick-carousel": "^1.8.1",
-    "web-vitals": "^4.2.4",
-    "ws": "^8.18.0"
-  },
+  "version": "0.0.0",
+  "type": "module",
   "scripts": {
-    "start": "react-scripts start",
-    "build": "react-scripts build",
-    "test": "react-scripts test",
-    "eject": "react-scripts eject"
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "eslint .",
+    "preview": "vite preview"
   },
-  "eslintConfig": {
-    "extends": [
-      "react-app",
-      "react-app/jest"
-    ]
+  "dependencies": {
+    "@ant-design/react-slick": "^2.0.0",
+    "@chess-fu/fen-parser": "^1.1.4",
+    "axios": "^1.22.0",
+    "chess.js": "^1.4.0",
+    "react": "^19.3.1",
+    "react-chessboard": "^4.7.3",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8",
+    "slick-carousel": "^1.8.1",
+    "ws": "^8.23.4"
   },
-  "browserslist": {
-    "production": [
-      ">0.2%",
-      "not dead",
-      "not op_mini all"
-    ],
-    "development": [
-      "last 1 chrome version",
-      "last 1 firefox version",
-      "last 1 safari version"
-    ]
+  "devDependencies": {
+    "@babel/core": "^7.29.19",
+    "@eslint/js": "^10.0.1",
+    "@rolldown/plugin-babel": "^0.3.2",
+    "@types/babel__core": "^7.20.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "babel-plugin-react-compiler": "^1.0.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vite": "^8.4.3"
   }
 }

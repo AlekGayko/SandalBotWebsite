@@ -1,10 +1,9 @@
-import React from 'react';
-import Nav from './components/Nav';
-import Footer from './components/Footer';
-import LichessGames from './components/LichessGames';
-import "./Watch.css";
+import Nav from '../../components/Nav'
+import Footer from '../../components/Footer'
+import LichessGames from '../../components/LichessGames'
+import "./Watch.css"
 
-function Watch() {
+export const Watch = () => {
     return (
         <div className="pageWrapper">
             <Nav />
@@ -20,4 +19,4 @@ function Watch() {
     )
 }
 
-export default Watch;
+export default Watch

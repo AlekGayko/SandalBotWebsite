@@ -19,8 +19,8 @@ jobs:
       run: |
         mkdir -p secrets/ssl
         openssl req -x509 -newkey rsa:4096 \
-          -keyout secrets/ssl/key.pem \
-          -out secrets/ssl/cert.pem \
+          -keyout secrets/ssl/sandalbot_app.key \
+          -out secrets/ssl/sandalbot_app.csr \
           -sha256 \
           -days 365 \
           -nodes \

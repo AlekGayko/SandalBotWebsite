@@ -61,7 +61,7 @@ RUN npm run build
 
 FROM nginx:alpine3.24 AS nginx
 
-COPY --from=static_build /build /usr/share/nginx/html
+COPY --from=static_build /dist /usr/share/nginx/html
 COPY --from=engine_build /git/SandalBotV2/build/src/SandalBotV2 /usr/share/nginx/html/engine
 
 EXPOSE 80 443
@@ -95,6 +95,4 @@ EXPOSE 3000
 
 RUN npm ci
 
-COPY . .
-
-CMD ["sh", "-c", "npm ci && exec npm start"]
+CMD ["sh", "-c", "npm ci && exec npm run dev"]

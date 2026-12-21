@@ -1,9 +1,8 @@
-import React from "react";
-import Nav from "../../components/Nav";
-import Footer from "../../components/Footer";
-import './About.css';
+import Nav from "../../components/Nav"
+import Footer from "../../components/Footer"
+import './About.css'
 
-function About() {
+export const About = () => {
     return (
         <div className="pageWrapper">
             <Nav />
@@ -203,4 +202,4 @@ function About() {
     )
 }
 
-export default About;
+export default About

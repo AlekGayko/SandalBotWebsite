@@ -1,6 +1,4 @@
-import React from "react";
-
-function Footer() {
+export const Footer = () => {
     return (
         <footer id="footer">
             <a className="footerGit" href="https://github.com/DirtySandals/SandalBotV2"><i className="fa-brands fa-github"></i></a>
@@ -14,4 +12,4 @@ function Footer() {
     )
 }
 
-export default Footer;
+export default Footer
