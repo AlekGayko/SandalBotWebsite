@@ -9,6 +9,7 @@ services:
         condition: service_healthy
     ports:
       - ${NGINX_HOST_HTTPS_PORT}:${NGINX_HTTPS_PORT}
+      - ${NGINX_HOST_HTTP_PORT}:${NGINX_HTTP_PORT}
     volumes:
       - ./secrets/ssl:/etc/ssl:ro
     environment:
