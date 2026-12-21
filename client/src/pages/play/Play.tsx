@@ -8,8 +8,8 @@ import { PlayBoard } from '../../components/PlayBoard'
 export const Play = ({}) => {
     const [settingsConfirmed, setSettingsConfirmed] = useState<boolean>(false)
     const [firstMove, setFirstMove] = useState<"w" | "b">("w")
-    const [time, setTime] = useState<number | null>(null)
-    const [increment, setIncrement] = useState<number | null>(null)
+    const [time, setTime] = useState<number>(5)
+    const [increment, setIncrement] = useState<number>(3)
 
     const submit = (side: "w" | "b" | "w-b", time: number, increment: number) => {
         if (side === "w-b") {

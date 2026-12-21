@@ -11,8 +11,8 @@ const KingIcon = ({ side }: { side: Side }) => {
 }
 
 export const TimeControls = ({ submit }: { submit: (side: Side, time: Time, increment: Time) => void }) => {
-    const times: Time[] = Array.from({length : 10}, (v, i) => i + 1)
-    const increments: Time[] = [0].concat(Array.from({length : 10}, (v, i) => i + 1))
+    const times: Time[] = Array.from({length : 10}, (_, i) => i + 1)
+    const increments: Time[] = [0].concat(Array.from({length : 10}, (_, i) => i + 1))
     
     const [timeIdx, setTimeIdx] = useState<Time>(4)
     const [incIdx, setIncIdx] = useState<Time>(3)

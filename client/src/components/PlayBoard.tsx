@@ -5,12 +5,12 @@ import GameOverDialogue from "./GameOverDialogue"
 import { useChessSocket } from "./ws"
 import type { PromotionPieceOption } from "react-chessboard/dist/chessboard/types"
 
-const MoveList = ({ game, fen, setFen, quitGame, back }: {
+const MoveList = ({ game, setFen, quitGame, back }: {
     game: Chess, fen: string, setFen: (str: string) => void, 
     quitGame: () => void, back: () => void
 }) => {
     const [moves, setMoves] = useState<string[]>([])
-    const [visualGame, setVisualGame] = useState<Chess>(new Chess())
+    const [visualGame] = useState<Chess>(new Chess())
     const [fillerSquares, setFillerSquares] = useState<number[]>([])
     const movesRef = React.createRef<HTMLDivElement>()
 
@@ -89,7 +89,7 @@ const MoveList = ({ game, fen, setFen, quitGame, back }: {
                         })
                     }
                     {
-                        fillerSquares.map((element, index) => (
+                        fillerSquares.map((_, index) => (
                             <div key={visualGame.history().length + index} className="move"></div>
                         ))
                     }
@@ -178,7 +178,7 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
         }
     }
 
-    const { isConnected, sendMessage, reconnect } = useChessSocket(gameStartMsg, (event) => {
+    const { isConnected, sendMessage } = useChessSocket(gameStartMsg, (event) => {
         try {
             const jsonMsg = JSON.parse(event.data)
             

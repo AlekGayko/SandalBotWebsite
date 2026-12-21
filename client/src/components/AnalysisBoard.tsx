@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { Chessboard } from "react-chessboard"
-import { Chess, Move, type Color, type Piece, type PieceSymbol, type Square } from "chess.js"
+import { Chess, Move, type Color, type PieceSymbol, type Square } from "chess.js"
 import FenParser from "@chess-fu/fen-parser"
 import { useChessSocket } from "./ws.ts"
 
