@@ -70,6 +70,28 @@ COPY nginx/nginx.conf /etc/nginx/templates/default.conf.template
 
 CMD ["nginx", "-g", "daemon off;"]
 
+FROM nginx:alpine3.24 AS nginx_dev
+
+COPY --from=static_build /dist /usr/share/nginx/html
+COPY --from=engine_build /git/SandalBotV2/build/src/SandalBotV2 /usr/share/nginx/html/engine
+
+EXPOSE 80 443
+
+RUN apk add --no-cache openssl
+
+RUN mkdir -p etc/ssl && \
+    openssl req -x509 -newkey rsa:4096 \
+        -keyout etc/ssl/sandalbot_app.key \
+        -out etc/ssl/sandalbot_app.csr \
+        -sha256 \
+        -days 365 \
+        -nodes \
+        -subj "/CN=localhost"
+
+COPY nginx/nginx.conf /etc/nginx/templates/default.conf.template
+
+CMD ["nginx", "-g", "daemon off;"]
+
 FROM node:26.14.0-alpine3.25 AS server_tests
 
 COPY --from=engine_build /git/SandalBotV2/build/src/SandalBotV2 /engines/engine
@@ -84,15 +106,3 @@ RUN npm ci
 COPY server/ .
 
 CMD ["npx", "playwright", "test"]
-
-FROM node:26.14.0-alpine3.25 AS frontend_dev
-
-WORKDIR /app
-
-COPY client/package*.json ./
-
-EXPOSE 3000
-
-RUN npm ci
-
-CMD ["sh", "-c", "npm ci && exec npm run dev"]

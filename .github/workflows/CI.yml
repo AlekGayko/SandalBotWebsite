@@ -15,24 +15,18 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v4
 
-    - name: Generate SSL certs
-      run: |
-        mkdir -p secrets/ssl
-        openssl req -x509 -newkey rsa:4096 \
-          -keyout secrets/ssl/sandalbot_app.key \
-          -out secrets/ssl/sandalbot_app.csr \
-          -sha256 \
-          -days 365 \
-          -nodes \
-          -subj "/CN=localhost"
-
     - name: Build services
       run: >
-        docker compose --env-file test.env build nginx server server_tests
+        docker compose --env-file test.env 
+        -f docker-compose.yml
+        -f docker-compose.local.yml
+        build nginx server server_tests
     
     - name: Backend tests
       run: >
         docker compose --env-file test.env
+        -f docker-compose.yml
+        -f docker-compose.local.yml
         up --exit-code-from server_tests
         server_tests
 
@@ -48,4 +42,6 @@ jobs:
       if: always()
       run: >
         docker compose --env-file test.env
+        -f docker-compose.yml
+        -f docker-compose.local.yml
         down --remove-orphans
