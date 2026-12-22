@@ -619,8 +619,8 @@ export class UCIEngine {
             this.lineParser(res)
         })
 
-        this.childProcess.on('close', (code) => {
-            console.log(`Child process exited with code ${code}`)
+        this.childProcess.on('close', (code, signal) => {
+            console.log(`Child process exited with code ${code} signal ${signal}`)
         })
 
         this.childProcess.on('error', (error) => {
