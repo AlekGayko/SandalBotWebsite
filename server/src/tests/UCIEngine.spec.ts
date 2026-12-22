@@ -2,6 +2,7 @@ import { test, expect } from './fixtures'
 import { IncTimes, SideTimes, UCIEngine } from '../game'
 import { isDeepStrictEqual } from 'node:util'
 import { waitUntil } from "async-wait-until"
+import { FenParser } from "@chess-fu/fen-parser"
 
 const sleep = async (ms: number): Promise<void> => {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -139,10 +140,12 @@ test.describe("UCIEngine", () => {
         await waitForGreeting(engine)
 
         const newFen = "r3r1k1/5ppp/p2bp2q/1p1b4/1PP2P2/P3QN2/4N1PP/2RR3K b - c3 0 21"
+        const fenParse = new FenParser(newFen)
+        
+        expect(fenParse.isValid).toBeTruthy()
+
         engine.setPosition(newFen)
         engine.getPosition()
-        // Engines typically strip the en passant square if no pieces can capture it
-        const noESQFen = "r3r1k1/5ppp/p2bp2q/1p1b4/1PP2P2/P3QN2/4N1PP/2RR3K b - - 0 21"
 
         await expect.poll(() => receivedTokens.length, {
             message: 'Expected UCIEngine to invoke callback',
@@ -151,6 +154,13 @@ test.describe("UCIEngine", () => {
 
         const [[receivedFen]] = receivedTokens
 
-        expect(receivedFen).toBe(noESQFen)
+        const resParse = new FenParser(receivedFen)
+
+        expect(resParse.isValid).toBeTruthy()
+        expect(resParse.positions).toBe(fenParse.positions)
+        expect(resParse.turn).toBe(fenParse.turn)
+        expect(resParse.castles).toBe(fenParse.castles)
+        expect(resParse.halfmoveClock).toBe(fenParse.halfmoveClock)
+        expect(resParse.moveNumber).toBe(fenParse.moveNumber)
     })
 })

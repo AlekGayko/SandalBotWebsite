@@ -6,7 +6,7 @@ RUN apk update \
     && apk add --no-cache cmake make g++ \
     && apk add --no-cache git
 
-ARG GIT_COMMIT=6e43b965ba1be21d5e66d6e21cda2100d8e2ab7e
+ARG GIT_COMMIT=8c2b20423ff57669ce734612a18d6179098ab740
 
 RUN echo "Building commit: $GIT_COMMIT" \
     && git clone https://github.com/AlekGayko/SandalBotV2.git
@@ -30,8 +30,8 @@ RUN cd Stockfish/src && make build
 
 FROM node:26.14.0-alpine3.25 AS server
 
+# COPY --from=stockfish_build /git/Stockfish/src/stockfish /engines/stockfish
 COPY --from=engine_build /git/SandalBotV2/build/src/SandalBotV2 /engines/engine
-COPY --from=stockfish_build /git/Stockfish/src/stockfish /engines/engine
 
 RUN apk update && apk add websocat
 
@@ -95,7 +95,6 @@ CMD ["nginx", "-g", "daemon off;"]
 FROM node:26.14.0-alpine3.25 AS server_tests
 
 COPY --from=engine_build /git/SandalBotV2/build/src/SandalBotV2 /engines/engine
-COPY --from=stockfish_build /git/Stockfish/src/stockfish /engines/engine
 
 WORKDIR /app
 
