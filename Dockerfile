@@ -9,7 +9,8 @@ RUN apk update \
 ARG GIT_COMMIT=8c2b20423ff57669ce734612a18d6179098ab740
 
 RUN echo "Building commit: $GIT_COMMIT" \
-    && git clone https://github.com/AlekGayko/SandalBotV2.git
+    && git clone https://github.com/AlekGayko/SandalBotV2.git \
+    && cd SandalBotV2 && git checkout --detach "$GIT_COMMIT"
 
 RUN cd SandalBotV2 && \
     cmake -S . -B build -DBUILD_TESTING=OFF -DBUILD_BENCHMARKS=OFF -DCMAKE_BUILD_TYPE=Release \
@@ -23,8 +24,7 @@ RUN apk update \
     && apk add --no-cache make g++ \
     && apk add --no-cache git
 
-RUN echo "Building commit: $GIT_COMMIT" \
-    && git clone https://github.com/official-stockfish/Stockfish.git
+RUN git clone https://github.com/official-stockfish/Stockfish.git
 
 RUN cd Stockfish/src && make build
 
