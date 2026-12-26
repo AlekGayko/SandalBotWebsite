@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import type { CSSProperties } from "react"
 import { Chessboard } from "react-chessboard"
 import { Chess, KING, Move, type Color, type Square } from "chess.js"
 import GameOverDialogue from "./GameOverDialogue"
 import { useChessSocket } from "./ws"
 import type { PromotionPieceOption } from "react-chessboard/dist/chessboard/types"
+import TimeSound from "../assets/TimeLow.mp3"
 
 const MoveList = ({ game, setFen, quitGame, back }: {
     game: Chess, fen: string, setFen: (str: string) => void, 
@@ -93,23 +95,24 @@ const MoveList = ({ game, setFen, quitGame, back }: {
     )
 }
 
-
+const LOW_TIME_SEC = 10
 
 const Time = ({ time, side, turn, gameOver }:
         { time: number, side: Color, turn: Color, gameOver: boolean }
     ) => {
     const timeSeconds = Math.floor(Math.max(time, 0) / 1000)
+    const timeLow = timeSeconds <= LOW_TIME_SEC && turn === side
     const formattedTime = Math.floor(timeSeconds / 60) + ":" 
         + (timeSeconds % 60 < 10 ? "0" + timeSeconds % 60 : timeSeconds % 60)
     const cssColor = side === "w" ? "white": "black"
     const cssOppColor = side === "b" ? "white": "black"
-    const timeStyle = { 
+    const timeStyle: CSSProperties & { "--timer-text-color": string } = {
         backgroundColor: turn === side && !gameOver ? cssColor : "grey",
-        color: turn === side && !gameOver ? cssOppColor : cssColor
+        "--timer-text-color": turn === side && !gameOver ? cssOppColor : cssColor
     }
     
     return (
-        <div className="timer" style={timeStyle}>
+        <div className={`timer ${timeLow ? 'time-low' : ''}`} style={timeStyle}>
             {formattedTime}
         </div>
     )
@@ -155,6 +158,10 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
     const [promotionToSquare, setPromotionToSquare] = useState<Square | null>(null)
     const [leftClickedSquare, setLeftClickedSquare] = useState<Square | null>(null)
     const [rightClickedSquares, setRightClickedSquares] = useState<RightClickedSquares>({})
+
+    const [premoveGame, setPremoveGame] = useState(new Chess())
+    const [premoves, setPremoves] = useState<string[]>([])
+
     const [times, setTimes] = useState({ w: timeMs, b: timeMs })
 
     const [gameOver, setGameOver] = useState(false)
@@ -203,19 +210,8 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
 
     useEffect(() => {
         setFen(game.fen())
-        if (game.isCheck()) {
-            const [square]: Square[] = game.findPiece({ type: KING, color: game.turn() })
-            const colour = "rgba(255, 0, 0, 0.62)"
-
-            if (!square)
-                return
-
-            setKingCheckSquare({
-                [square]: {
-                    backgroundColor: colour
-                }
-            })
-        }
+        handlePremoves()
+        handleCheck()
     }, [game])
 
     useEffect(() => {
@@ -258,9 +254,15 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
                     return prevTimes
                 }
 
+                const newTime = currSideTime - 1000
+
+                if (newTime <= LOW_TIME_SEC * 1000 && color === userColor) {
+                    triggerLowTimeAudio()
+                }
+
                 return {
                     ...prevTimes,
-                    [color]: currSideTime - 1000
+                    [color]: newTime
                 }
             })
         }, 1000)
@@ -272,6 +274,70 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
     useEffect(() => {
         logResult()
     }, [game])
+
+    const audioRef = useRef<HTMLAudioElement | null>(null)
+    const audioPlayedRef = useRef<boolean>(false)
+
+    const triggerLowTimeAudio = () => {
+        if (audioPlayedRef.current)
+            return
+        console.log(audioPlayedRef.current)
+        if (!audioRef.current) {
+            audioRef.current = new Audio(TimeSound)
+            audioPlayedRef.current = true
+        }
+
+        audioRef.current.currentTime = 0
+        audioRef.current.play().catch((err) => {
+            console.error('Audio could not play: ', err)
+        })
+    }
+
+    const handlePremoves = () => {
+        const tempgame = new Chess()
+        tempgame.loadPgn(game.pgn())
+        try {
+            const [premove, ...futureMoves] = premoves
+
+            tempgame.move(premove)
+            
+            makeMove(premove)
+
+            setPremoves((prev) => prev.slice(1))
+
+            for (const move of futureMoves) {
+                tempgame.setTurn(userColor)
+                tempgame.move(move)
+            }
+        } catch (error) {
+            clearPremoves()
+        }
+        tempgame.setTurn(userColor)
+        console.log('tempgame color: ', tempgame.turn())
+        setPremoveGame(new Chess(tempgame.fen())) 
+    }
+
+    const handleCheck = () => {
+        if (!game.isCheck())
+            return
+
+        const [square]: Square[] = game.findPiece({ type: KING, color: game.turn() })
+        const colour = "rgba(255, 0, 0, 0.62)"
+
+        if (!square)
+            return
+
+        setKingCheckSquare({
+            [square]: {
+                backgroundColor: colour
+            }
+        })
+    }
+
+    const clearPremoves = () => {
+        setPremoveGame(new Chess(game.fen()))
+        setPremoves([])
+    }
 
     const isBotTurn = () => gameRef.current.turn() !== userColor
     
@@ -318,6 +384,18 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
         setGame(tempGame)
     }
 
+    const makePremove = (move: string) => {
+        if (!isBotTurn())
+            return
+
+        const tempGame = new Chess(premoveGame.fen())
+        tempGame.move(move)
+        tempGame.setTurn(userColor)
+        setFen(tempGame.fen())
+        setPremoveGame(tempGame)
+        setPremoves((prev) => [...prev, move])
+    }
+
     const logResult = () => {
         if (!game.isGameOver()) {
             return
@@ -348,8 +426,8 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
         quitGame()
     }
 
-    const getMoveOptions = (square: Square) => {
-        const moves = game.moves({
+    const getMoveOptions = (chess: Chess, square: Square) => {
+        const moves = chess.moves({
             square,
             verbose: true
         })
@@ -363,7 +441,7 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
 
         moves.forEach(move => {
             newSquares[move.to] = {
-                background: game.get(move.to) && game.get(move.to)?.color !== game.get(square)?.color 
+                background: chess.get(move.to) && chess.get(move.to)?.color !== chess.get(square)?.color 
                 ? "radial-gradient(circle, rgba(0,0,0,.1) 85%, transparent 85%)" 
                 : "radial-gradient(circle, rgba(0,0,0,.1) 25%, transparent 25%)",
                 borderRadius: "50%"
@@ -381,17 +459,20 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
 
     const onSquareClick = (square: Square) => {
         setRightClickedSquares({})
-
+        console.log(premoveGame.turn())
         // If not users turn or game over
-        if (gameOver || isBotTurn())
+        if (gameOver)
             return
+
+        const chess = isBotTurn() ? premoveGame : game
+
         // If current board is not up to date
-        if (fen !== game.fen())
+        if (!isBotTurn() && fen !== game.fen())
             return
 
         // If square has legal moves
-        const hasMoveOptions = getMoveOptions(square)
-
+        const hasMoveOptions = getMoveOptions(chess, square)
+        console.log('hasMoveOptions: ', hasMoveOptions)
         // from square
         if (!leftClickedSquare) {
             if (hasMoveOptions) {
@@ -400,11 +481,12 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
             return
         }
 
-        // check if valid move before showing dialog
-        const moves: Move[] = game.moves({
+        // Check if valid move before showing dialog
+        const moves: Move[] = chess.moves({
             square: leftClickedSquare,
             verbose: true
         })
+        console.log('moves: ', moves)
         const foundMove = moves.find(m => m.from === leftClickedSquare && m.to === square)
         // Not a valid move
         if (!foundMove) {
@@ -426,13 +508,18 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
         }
 
         try {
-            makeMove(foundMove.san)
+            if (isBotTurn()) {
+                makePremove(foundMove.san)
+            } else {
+                makeMove(foundMove.san)
+            }
         } catch (error) {
             console.error(error)
         }
     }
 
     const onSquareRightClick = (square: Square) => {
+        clearPremoves()
         const colour = "rgba(255, 73, 73, 0.62)"
 
         setRightClickedSquares({
