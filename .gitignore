@@ -134,3 +134,4 @@ ssl/
 secrets/*.txt
 **/playwright-report
 **/node_modules
+.vscode
