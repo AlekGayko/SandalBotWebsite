@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Chessboard } from "react-chessboard"
-import { Chess, Move, type Color, type Square } from "chess.js"
+import { Chess, KING, Move, type Color, type Square } from "chess.js"
 import GameOverDialogue from "./GameOverDialogue"
 import { useChessSocket } from "./ws"
 import type { PromotionPieceOption } from "react-chessboard/dist/chessboard/types"
@@ -10,10 +10,12 @@ const MoveList = ({ game, setFen, quitGame, back }: {
     quitGame: () => void, back: () => void
 }) => {
     const [moves, setMoves] = useState<string[]>([])
+    const [moveIdx, setMoveIdx] = useState<number>(0)
     const [visualGame] = useState<Chess>(new Chess())
     const movesRef = useRef<HTMLDivElement>(null)
 
     useEffect(() => {
+        setMoveIdx(game.history().length - 1)
         visualGame.loadPgn(game.pgn())
         setMoves(game.history())
     }, [game])
@@ -33,9 +35,13 @@ const MoveList = ({ game, setFen, quitGame, back }: {
 
         if (moveIndex === -1)
             return
-
+        
+        const tempChess = new Chess(visualGame.fen())
+        tempChess.undo()
+        
         visualGame.undo()
         setFen(visualGame.fen())
+        setMoveIdx((prev) => prev - 1)
     }
 
     const goForward = () => {
@@ -46,6 +52,7 @@ const MoveList = ({ game, setFen, quitGame, back }: {
 
         visualGame.move(moves[moveIndex])
         setFen(visualGame.fen())
+        setMoveIdx((prev) => prev + 1)
     }
 
     const goToStart = () => {
@@ -68,7 +75,7 @@ const MoveList = ({ game, setFen, quitGame, back }: {
                     {
                         moves.map((move, key) => {
                             let style = {}
-                            if (key === visualGame.history().length - 1) {
+                            if (key === moveIdx) {
                                 style = {backgroundColor: "rgb(136, 136, 136)"}
                             }
                             return <div key={key} className="move" style={style}>{move}</div>
@@ -128,6 +135,12 @@ type RightClickedSquares = {
     } | undefined
 }
 
+type KingSquare = {
+    [square: string]: {
+        backgroundColor: string
+    }
+}
+
 export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
         { firstMove: Color, time: number, increment: number, back: () => void }
     ) => {
@@ -137,6 +150,7 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
     const [showPromotionDialog, setShowPromotionDialog] = useState(false)
     const [orientation, setOrientation] = useState(userColor)
     const [optionSquares, setOptionSquares] = useState<OptionSquares | null>(null)
+    const [kingCheckSquare, setKingCheckSquare] = useState<KingSquare | null>(null)
 
     const [promotionToSquare, setPromotionToSquare] = useState<Square | null>(null)
     const [leftClickedSquare, setLeftClickedSquare] = useState<Square | null>(null)
@@ -189,6 +203,19 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
 
     useEffect(() => {
         setFen(game.fen())
+        if (game.isCheck()) {
+            const [square]: Square[] = game.findPiece({ type: KING, color: game.turn() })
+            const colour = "rgba(255, 0, 0, 0.62)"
+
+            if (!square)
+                return
+
+            setKingCheckSquare({
+                [square]: {
+                    backgroundColor: colour
+                }
+            })
+        }
     }, [game])
 
     useEffect(() => {
@@ -456,7 +483,8 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
     const customSquareStyles = fen === game.fen() ? (
         {
             ...optionSquares,
-            ...rightClickedSquares
+            ...rightClickedSquares,
+            ...kingCheckSquare
         }
     ) : (
         {}

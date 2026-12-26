@@ -81,7 +81,7 @@ CMD ["nginx", "-g", "daemon off;"]
 FROM nginx:alpine3.24 AS nginx_dev
 
 COPY --from=static_build /dist /usr/share/nginx/html
-COPY --from=engine_build /git/SandalBotV2/build/src/SandalBotV2 /usr/share/nginx/html/engine
+COPY --from=engine_build /git/SandalBotV2/win64/src/SandalBotV2.exe /usr/share/nginx/html/engine.exe
 
 EXPOSE 80 443
 
