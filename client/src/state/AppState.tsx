@@ -71,7 +71,6 @@ export const AppStateProvider = ({ children }: { children: ReactNode}) => {
     const [isLoading, setIsLoading] = useState(!cached)
 
     const parsePGNs = (pgns: string): string[] => {
-        console.log(pgns)
         const urls: string[] = []
 
         const data = pgns
