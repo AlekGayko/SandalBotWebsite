@@ -457,18 +457,18 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
         return true
     }
 
-    const onSquareClick = (square: Square) => {
+    const onSquareClick = (square: Square): boolean => {
         setRightClickedSquares({})
         console.log(premoveGame.turn())
         // If not users turn or game over
         if (gameOver)
-            return
+            return false
 
         const chess = isBotTurn() ? premoveGame : game
 
         // If current board is not up to date
         if (!isBotTurn() && fen !== game.fen())
-            return
+            return false
 
         // If square has legal moves
         const hasMoveOptions = getMoveOptions(chess, square)
@@ -478,7 +478,7 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
             if (hasMoveOptions) {
                 setLeftClickedSquare(square)
             }
-            return
+            return false
         }
 
         // Check if valid move before showing dialog
@@ -493,7 +493,7 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
             // If new piece, setMoveFrom, otherwise clear moveFrom
             setLeftClickedSquare(hasMoveOptions ? square : null)
 
-            return
+            return hasMoveOptions
         }
 
         // Valid move
@@ -504,7 +504,7 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
         if (foundMove.isPromotion()) {
             setPromotionToSquare(square)
             setShowPromotionDialog(true)
-            return
+            return true
         }
 
         try {
@@ -513,9 +513,19 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
             } else {
                 makeMove(foundMove.san)
             }
+            return true
         } catch (error) {
             console.error(error)
+            return false
         }
+    }
+
+    const dragBegin = (_piece: string, sourceSquare: Square): any => {
+        onSquareClick(sourceSquare)
+    }
+
+    const pieceDrop = (_sourceSquare: Square, targetSquare: Square, _piece: string) => {
+        return onSquareClick(targetSquare)
     }
 
     const onSquareRightClick = (square: Square) => {
@@ -582,7 +592,8 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
             <div className="boardContainerPlay">
                 <Time time={times[orientation === "w" ? "b" : "w"]} side={orientation === "w" ? "b" : "w"} gameOver={gameOver} turn={game.turn()} />
                 <Chessboard id="ClickToMove" position={fen} boardOrientation={orientation === "w" ? "white" : "black"} 
-                    arePiecesDraggable={false} onSquareClick={onSquareClick} onSquareRightClick={onSquareRightClick} 
+                    arePiecesDraggable={!gameOver} onPieceDragBegin={dragBegin} onPieceDrop={pieceDrop}
+                    onSquareClick={onSquareClick} onSquareRightClick={onSquareRightClick} 
                     onPromotionPieceSelect={onPromotionPieceSelect} customSquareStyles={customSquareStyles} 
                     promotionToSquare={promotionToSquare} showPromotionDialog={showPromotionDialog} 
                 />
