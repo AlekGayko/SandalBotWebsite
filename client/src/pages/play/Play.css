@@ -100,7 +100,22 @@
   font-size: 1.1rem;
   font-weight: 750;
   text-align: center;
+  color: var(--timer-text-color);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.timer.time-low {
+  animation: timer-low-flash 1s steps(1, end) infinite !important;
+}
+
+@keyframes timer-low-flash {
+  0%, 49% {
+    color: #fa3131;
+  }
+
+  50%, 100% {
+    color: var(--timer-text-color);
+  }
 }
 
 #flip {

@@ -24,7 +24,7 @@ export const Play = ({}) => {
     }
 
     const back = () => {
-        setSettingsConfirmed(true)
+        setSettingsConfirmed(false)
     }
 
     return (

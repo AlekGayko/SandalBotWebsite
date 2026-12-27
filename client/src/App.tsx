@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router-dom'
+import { Route, Routes, Navigate } from 'react-router-dom'
 import './App.css'
 import './SandalBot.css'
 import Home from './pages/Home/Home'
@@ -11,11 +11,12 @@ import About from './pages/About/About'
 function App() {
   return (
 	<Routes>
-	  <Route path = "/" Component={Home} />
-	  <Route path="/play" Component={Play} />
-	  <Route path="/analysis" Component={Analysis} />
-	  <Route path="/watch" Component={Watch} />
-	  <Route path="/about" Component={About} />
+	  <Route index element={<Home />} />
+	  <Route path="/play" element={<Play />} />
+	  <Route path="/analysis" element={<Analysis />} />
+	  <Route path="/watch" element={<Watch />} />
+	  <Route path="/about" element={<About />} />
+	  <Route path="*" element={<Navigate to="/" replace />} />
 	</Routes>
   )
 }

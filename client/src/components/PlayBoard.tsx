@@ -1,19 +1,28 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import type { CSSProperties } from "react"
 import { Chessboard } from "react-chessboard"
-import { Chess, Move, type Color, type Square } from "chess.js"
+import { Chess, KING, Move, type Color, type Square } from "chess.js"
 import GameOverDialogue from "./GameOverDialogue"
 import { useChessSocket } from "./ws"
-import type { PromotionPieceOption } from "react-chessboard/dist/chessboard/types"
+import type { Piece, PromotionPieceOption } from "react-chessboard/dist/chessboard/types"
+import TimeSound from "../assets/TimeLow.mp3"
+import { makeSquare, parseSquare, Position, SquareSet } from "chessops"
+import { makeFen, parseFen } from "chessops/fen"
+import { Chess as OpsChess } from "chessops/chess"
+import { attacks } from "chessops/attacks"
+import type { Piece as OpsPiece } from "chessops/types"
 
 const MoveList = ({ game, setFen, quitGame, back }: {
     game: Chess, fen: string, setFen: (str: string) => void, 
     quitGame: () => void, back: () => void
 }) => {
     const [moves, setMoves] = useState<string[]>([])
+    const [moveIdx, setMoveIdx] = useState<number>(0)
     const [visualGame] = useState<Chess>(new Chess())
     const movesRef = useRef<HTMLDivElement>(null)
 
     useEffect(() => {
+        setMoveIdx(game.history().length - 1)
         visualGame.loadPgn(game.pgn())
         setMoves(game.history())
     }, [game])
@@ -33,9 +42,13 @@ const MoveList = ({ game, setFen, quitGame, back }: {
 
         if (moveIndex === -1)
             return
-
+        
+        const tempChess = new Chess(visualGame.fen())
+        tempChess.undo()
+        
         visualGame.undo()
         setFen(visualGame.fen())
+        setMoveIdx((prev) => prev - 1)
     }
 
     const goForward = () => {
@@ -46,6 +59,7 @@ const MoveList = ({ game, setFen, quitGame, back }: {
 
         visualGame.move(moves[moveIndex])
         setFen(visualGame.fen())
+        setMoveIdx((prev) => prev + 1)
     }
 
     const goToStart = () => {
@@ -68,7 +82,7 @@ const MoveList = ({ game, setFen, quitGame, back }: {
                     {
                         moves.map((move, key) => {
                             let style = {}
-                            if (key === visualGame.history().length - 1) {
+                            if (key === moveIdx) {
                                 style = {backgroundColor: "rgb(136, 136, 136)"}
                             }
                             return <div key={key} className="move" style={style}>{move}</div>
@@ -86,23 +100,24 @@ const MoveList = ({ game, setFen, quitGame, back }: {
     )
 }
 
-
+const LOW_TIME_SEC = 10
 
 const Time = ({ time, side, turn, gameOver }:
         { time: number, side: Color, turn: Color, gameOver: boolean }
     ) => {
     const timeSeconds = Math.floor(Math.max(time, 0) / 1000)
+    const timeLow = timeSeconds <= LOW_TIME_SEC && turn === side
     const formattedTime = Math.floor(timeSeconds / 60) + ":" 
         + (timeSeconds % 60 < 10 ? "0" + timeSeconds % 60 : timeSeconds % 60)
     const cssColor = side === "w" ? "white": "black"
     const cssOppColor = side === "b" ? "white": "black"
-    const timeStyle = { 
+    const timeStyle: CSSProperties & { "--timer-text-color": string } = {
         backgroundColor: turn === side && !gameOver ? cssColor : "grey",
-        color: turn === side && !gameOver ? cssOppColor : cssColor
+        "--timer-text-color": turn === side && !gameOver ? cssOppColor : cssColor
     }
     
     return (
-        <div className="timer" style={timeStyle}>
+        <div className={`timer ${timeLow ? 'time-low' : ''}`} style={timeStyle}>
             {formattedTime}
         </div>
     )
@@ -117,7 +132,8 @@ type Result = {
 
 type OptionSquares = { 
     [moveTo: string]: { 
-        background: string, 
+        backgroundColor?: string, 
+        backgroundImage?: string, 
         borderRadius?: string 
     } 
 }
@@ -128,19 +144,29 @@ type RightClickedSquares = {
     } | undefined
 }
 
+type KingSquare = {
+    [square: string]: {
+        backgroundColor: string
+    }
+}
+
 export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
         { firstMove: Color, time: number, increment: number, back: () => void }
     ) => {
     const timeMs = time * 60 * 1000
     const [game, setGame] = useState(new Chess())
     const [fen, setFen] = useState((new Chess()).fen())
-    const [showPromotionDialog, setShowPromotionDialog] = useState(false)
     const [orientation, setOrientation] = useState(userColor)
     const [optionSquares, setOptionSquares] = useState<OptionSquares | null>(null)
+    const [kingCheckSquare, setKingCheckSquare] = useState<KingSquare | null>(null)
 
-    const [promotionToSquare, setPromotionToSquare] = useState<Square | null>(null)
     const [leftClickedSquare, setLeftClickedSquare] = useState<Square | null>(null)
     const [rightClickedSquares, setRightClickedSquares] = useState<RightClickedSquares>({})
+
+    const [inPast, setInPast] = useState<boolean>(false)
+
+    const [premoves, setPremoves] = useState<{ from: Square, to: Square, promotion: string | undefined }[]>([])
+
     const [times, setTimes] = useState({ w: timeMs, b: timeMs })
 
     const [gameOver, setGameOver] = useState(false)
@@ -188,12 +214,25 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
     })
 
     useEffect(() => {
-        setFen(game.fen())
+        setOptionSquares(null)
+        setLeftClickedSquare(null)
+        setInPast(false)
+        setRightClickedSquares({})
+        if (premoves.length > 0) {
+            handlePremoves()
+        } else {
+            setFen(game.fen())
+            handleCheck()
+        }
     }, [game])
 
     useEffect(() => {
         setGameOver(!isConnected)
     }, [isConnected])
+
+    useEffect(() => {
+
+    }, [fen])
 
     const gameRef = useRef(game)
     gameRef.current = game
@@ -231,9 +270,15 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
                     return prevTimes
                 }
 
+                const newTime = currSideTime - 1000
+
+                if (newTime <= LOW_TIME_SEC * 1000 && color === userColor) {
+                    triggerLowTimeAudio()
+                }
+
                 return {
                     ...prevTimes,
-                    [color]: currSideTime - 1000
+                    [color]: newTime
                 }
             })
         }, 1000)
@@ -245,6 +290,101 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
     useEffect(() => {
         logResult()
     }, [game])
+
+    const audioRef = useRef<HTMLAudioElement | null>(null)
+    const audioPlayedRef = useRef<boolean>(false)
+
+    const triggerLowTimeAudio = () => {
+        if (audioPlayedRef.current)
+            return
+
+        if (!audioRef.current) {
+            audioRef.current = new Audio(TimeSound)
+            audioPlayedRef.current = true
+        }
+
+        audioRef.current.currentTime = 0
+        audioRef.current.play().catch((err) => {
+            console.error('Audio could not play: ', err)
+        })
+    }
+
+    const chessOpsMove = (pos: Position, from: Square, to: Square, promotion: string | undefined=undefined) => {
+        const promotionMap = new Map<string, OpsPiece["role"]>([
+            ["Q", "queen"], ["B", "bishop"], ["R", "rook"], ["N", "knight"]
+        ])
+
+        const opsPromotionPiece = promotion ? promotionMap.get(promotion[1]) : null
+
+        const promotionPiece: OpsPiece | null =  opsPromotionPiece ? {
+            role: opsPromotionPiece,
+            color: userColor === "w" ? "white" : "black",
+            promoted: false
+        } : null
+
+        const piece = pos.board.take(parseSquare(from))
+        if (!piece)
+            return
+
+        pos.board.set(parseSquare(to), promotionPiece ?? piece)
+    }
+    const handlePremoves = () => {
+        if (isBotTurn())
+            return
+
+        const tempgame = new Chess()
+        tempgame.loadPgn(game.pgn())
+        try {
+            const [premove, ...futureMoves] = premoves
+
+            const moveObj = tempgame.move(premove)
+            
+            makeMove(moveObj.san)
+
+            setPremoves((prev) => prev.slice(1))
+
+            const setup = parseFen(tempgame.fen()).unwrap()
+            const pos: Position = OpsChess.fromSetup(setup).unwrap()
+            for (const move of futureMoves) {
+                chessOpsMove(pos, move.from, move.to, `_${move.promotion?.toUpperCase()}`)
+            }
+            const newFen = makeFen(pos.toSetup())
+            setFen(newFen)
+        } catch (error) {
+            setPremoves([])
+            setFen(tempgame.fen())
+        }
+    }
+
+    const handleCheck = () => {
+        if (!game.isCheck()) 
+            return setKingCheckSquare(null)
+
+        const [square]: Square[] = game.findPiece({ type: KING, color: game.turn() })
+        const colour = "rgba(255, 0, 0, 0.62)"
+
+        if (!square)
+            return
+        
+        setKingCheckSquare({
+            [square]: {
+                backgroundColor: colour
+            }
+        })
+    }
+
+    const traverseMoves = (fen: string) => {
+        if (fen === game.fen()) {
+            setInPast(false)
+        } else {
+            setInPast(true)
+        }
+        setRightClickedSquares({})
+        setLeftClickedSquare(null)
+        setOptionSquares(null)
+        setPremoves([])
+        setFen(fen)
+    }
 
     const isBotTurn = () => gameRef.current.turn() !== userColor
     
@@ -291,6 +431,20 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
         setGame(tempGame)
     }
 
+    const makePremove = (from: Square, to: Square, promotion: PromotionPieceOption | undefined=undefined) => {
+        if (!isBotTurn())
+            return
+
+        const setup = parseFen(fen).unwrap()
+        const pos: Position = OpsChess.fromSetup(setup).unwrap()
+        chessOpsMove(pos, from, to, promotion)
+
+        const posFen = makeFen(pos.toSetup())
+
+        setFen(posFen)
+        setPremoves((prev) => [...prev, { from, to, promotion: promotion?.[1]?.toLowerCase() }])
+    }
+
     const logResult = () => {
         if (!game.isGameOver()) {
             return
@@ -321,8 +475,8 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
         quitGame()
     }
 
-    const getMoveOptions = (square: Square) => {
-        const moves = game.moves({
+    const getMoveOptions = (chess: Chess, square: Square) => {
+        const moves = chess.moves({
             square,
             verbose: true
         })
@@ -336,15 +490,14 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
 
         moves.forEach(move => {
             newSquares[move.to] = {
-                background: game.get(move.to) && game.get(move.to)?.color !== game.get(square)?.color 
+                backgroundImage: chess.get(move.to) && chess.get(move.to)?.color !== chess.get(square)?.color 
                 ? "radial-gradient(circle, rgba(0,0,0,.1) 85%, transparent 85%)" 
-                : "radial-gradient(circle, rgba(0,0,0,.1) 25%, transparent 25%)",
-                borderRadius: "50%"
+                : "radial-gradient(circle, rgba(0,0,0,.1) 25%, transparent 25%)"
             }
         })
 
         newSquares[square] = {
-            background: "rgba(255, 255, 0, 0.4)"
+            backgroundColor: "rgba(255, 255, 0, 0.4)"
         }
 
         setOptionSquares(newSquares)
@@ -352,39 +505,121 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
         return true
     }
 
-    const onSquareClick = (square: Square) => {
+    const premoveClick = (square: Square, _piece: Piece | undefined) => {
+        const setup = parseFen(fen).unwrap()
+        const pos: Position = OpsChess.fromSetup(setup).unwrap()
+        const opsSquare = parseSquare(leftClickedSquare ?? square)
+        const opsPiece = pos.board.get(opsSquare)
+
+        if (!opsPiece || opsPiece.color !== (userColor === "w" ? "white" : "black"))
+            return false
+        const attackSquares: Square[] = [...attacks(opsPiece, opsSquare, SquareSet.empty())].map(sq => makeSquare(sq))
+        // Chessops does not provide pawn push moves
+        if (opsPiece.role === "pawn") {
+            const chess = new Chess()
+            chess.clear()
+            chess.put({ type: "p", color: userColor }, makeSquare(opsSquare))
+            chess.setTurn(userColor)
+            const moves = chess.moves({
+                square: makeSquare(opsSquare),
+                verbose: true
+            })
+            for (const move of moves) {
+                attackSquares.push(move.to)
+            }
+        }
+        const options: OptionSquares = Object.fromEntries(attackSquares.map(sq => [sq, {
+            backgroundImage: pos.board.get(parseSquare(sq)) 
+            && pos.board.get(parseSquare(sq))?.color !== pos.board.get(opsSquare)?.color 
+            ? "radial-gradient(circle, rgba(0,0,0,.1) 85%, transparent 85%)" 
+            : "radial-gradient(circle, rgba(0,0,0,.1) 25%, transparent 25%)"
+        }]))
+        options[square] = {
+            backgroundColor: "rgba(255, 255, 0, 0.4)"
+        }
+        setOptionSquares(options)
+
+        if (!leftClickedSquare) {   
+            setLeftClickedSquare(Object.keys(options).length ? square : null)
+            return false
+        }
+
+        if (!attackSquares.find(sq => sq === square)) {
+            setLeftClickedSquare(opsPiece ? square : null)
+            return false
+        }
+
+        // Valid move
+        setLeftClickedSquare(null)
+        setOptionSquares(null)
+
+        const isPromotion = (): boolean => {
+            if (opsPiece.role !== "pawn")
+                return false
+            return square[1] === "1" || square[1] === "8"
+        }
+        // if promotion move
+        if (isPromotion()) {
+            return true
+        }
+
+        try {
+            makePremove(leftClickedSquare, square)
+            return true
+        } catch (error) {
+            console.error(error)
+            return false
+        }
+    }
+
+    const onSquareClick = (square: Square, piece: Piece | undefined): boolean => {
         setRightClickedSquares({})
 
+        if (inPast)
+            return false
+
         // If not users turn or game over
-        if (gameOver || isBotTurn())
-            return
+        if (gameOver)
+            return false
+        
+        if (isBotTurn()) {
+            return premoveClick(square, piece)
+        }
+
+        const chess = game
+
         // If current board is not up to date
-        if (fen !== game.fen())
-            return
+        if (!isBotTurn() && fen !== game.fen())
+            return false
 
         // If square has legal moves
-        const hasMoveOptions = getMoveOptions(square)
-
+        const hasMoveOptions = getMoveOptions(chess, square)
         // from square
         if (!leftClickedSquare) {
             if (hasMoveOptions) {
                 setLeftClickedSquare(square)
             }
-            return
+            return false
+        } else if (square === leftClickedSquare) {
+            setLeftClickedSquare(null)
+            setOptionSquares(null)
+            return false
         }
-
-        // check if valid move before showing dialog
-        const moves: Move[] = game.moves({
+        
+        // Check if valid move before showing dialog
+        const moves: Move[] = chess.moves({
             square: leftClickedSquare,
             verbose: true
         })
+
         const foundMove = moves.find(m => m.from === leftClickedSquare && m.to === square)
+        
         // Not a valid move
         if (!foundMove) {
             // If new piece, setMoveFrom, otherwise clear moveFrom
             setLeftClickedSquare(hasMoveOptions ? square : null)
 
-            return
+            return hasMoveOptions
         }
 
         // Valid move
@@ -393,19 +628,28 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
 
         // if promotion move
         if (foundMove.isPromotion()) {
-            setPromotionToSquare(square)
-            setShowPromotionDialog(true)
-            return
+            return true
         }
 
         try {
             makeMove(foundMove.san)
+            return true
         } catch (error) {
             console.error(error)
+            return false
         }
     }
 
+    const dragBegin = (piece: Piece, sourceSquare: Square): any => {
+        onSquareClick(sourceSquare, piece)
+    }
+
+    const pieceDrop = (_sourceSquare: Square, targetSquare: Square, piece: Piece) => {
+        return onSquareClick(targetSquare, piece)
+    }
+
     const onSquareRightClick = (square: Square) => {
+        setPremoves([])
         const colour = "rgba(255, 73, 73, 0.62)"
 
         setRightClickedSquares({
@@ -417,23 +661,19 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
     }
 
     const onPromotionPieceSelect = (piece: PromotionPieceOption | undefined, promoteFromSquare?: Square, promoteToSquare?: Square) => {
-        if (!piece || !promoteFromSquare || promoteToSquare) {
+        setLeftClickedSquare(null)
+        setOptionSquares(null)
+
+        if (!piece || !promoteFromSquare || !promoteToSquare) {
             return false
         }
 
+        // Premove promotion
         if (isBotTurn()) {
-            return false
-        }
-
-        // if no piece passed then user has cancelled dialog, don't make move and reset
-        if (piece) {  
+            makePremove(promoteFromSquare, promoteToSquare, piece)
+        } else {
             makeMove(`${promoteFromSquare}${promoteToSquare}${piece.toLowerCase()}`)
         }
-
-        setLeftClickedSquare(null)
-        setShowPromotionDialog(false)
-        setPromotionToSquare(null)
-        setOptionSquares(null)
 
         return true
     }
@@ -453,23 +693,35 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
         })
     }
 
-    const customSquareStyles = fen === game.fen() ? (
-        {
-            ...optionSquares,
-            ...rightClickedSquares
-        }
-    ) : (
-        {}
+    const premoveStyle = { backgroundColor: "rgba(164, 35, 35, 0.79)" }
+    const premoveStyles = Object.fromEntries(
+        premoves.flatMap(m => [[m.from, premoveStyle], [m.to, premoveStyle]])
     )
+
+    const customSquareStyles: { [square: string]: any } = rightClickedSquares
+    if (!inPast) {
+        const allStyles = {}
+        Object.assign(allStyles, rightClickedSquares, optionSquares, kingCheckSquare, premoveStyles)
+        
+        Object.keys(allStyles).forEach(square => {
+            customSquareStyles[square] = {
+                ...(optionSquares ? optionSquares[square] : {}),
+                ...rightClickedSquares[square],
+                ...(kingCheckSquare ? kingCheckSquare[square] : {}),
+                ...premoveStyles[square]
+            }
+        })
+    }
 
     return (
         <div className="playContainer">
             <div className="boardContainerPlay">
                 <Time time={times[orientation === "w" ? "b" : "w"]} side={orientation === "w" ? "b" : "w"} gameOver={gameOver} turn={game.turn()} />
                 <Chessboard id="ClickToMove" position={fen} boardOrientation={orientation === "w" ? "white" : "black"} 
-                    arePiecesDraggable={false} onSquareClick={onSquareClick} onSquareRightClick={onSquareRightClick} 
-                    onPromotionPieceSelect={onPromotionPieceSelect} customSquareStyles={customSquareStyles} 
-                    promotionToSquare={promotionToSquare} showPromotionDialog={showPromotionDialog} 
+                    arePiecesDraggable={!gameOver} onPieceDragBegin={dragBegin} onPieceDrop={pieceDrop}
+                    onSquareClick={onSquareClick} onSquareRightClick={onSquareRightClick} 
+                    customSquareStyles={customSquareStyles} onPromotionPieceSelect={onPromotionPieceSelect}
+                    promotionDialogVariant="vertical" animationDuration={300}
                 />
                 <Time time={times[orientation]} side={orientation} gameOver={gameOver} turn={game.turn()} />
                 <div id="flipContainer">
@@ -477,7 +729,7 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
                 </div>
             </div>
             <div className="sideMenuPlay">
-                <MoveList game={game} fen={fen} setFen={setFen} quitGame={quitGame} back={back} />
+                <MoveList game={game} fen={fen} setFen={traverseMoves} quitGame={quitGame} back={back} />
                 {
                     !result ? (
                         <button id="resign" onClick={resign}><i className="fa-regular fa-flag"></i> Resign</button>

@@ -274,6 +274,10 @@ export const AnalysisBoard = () => {
         setGame(new Chess())
     }
 
+    const boardStyle = {
+        borderRadius: "4px", boxShadow: "0 2px 10px rgba(0, 0, 0, 0.5)"
+    }
+
     return (
         <div className="analysisContainer">
             <div className="board-eval">
@@ -281,9 +285,9 @@ export const AnalysisBoard = () => {
                 <div className="boardContainerAnalysis">
                     
                     <Chessboard id="defaultBoard" position={game.fen()} onPieceDrop={onDrop} 
-                        onSquareClick={onSquareClick} customBoardStyle={{
-                        borderRadius: "4px", boxShadow: "0 2px 10px rgba(0, 0, 0, 0.5)"
-                    }} customArrows={bestMove ? [[(bestMove.from), (bestMove.to), "rgb(0, 128, 0)"]] : undefined} />
+                        onSquareClick={onSquareClick} customBoardStyle={boardStyle} 
+                        customArrows={bestMove ? [[(bestMove.from), (bestMove.to), "rgb(0, 128, 0)"]] : undefined} 
+                    />
             </div>
             </div>
             <div className="sideMenuAnalysis">
