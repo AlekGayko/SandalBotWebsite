@@ -202,11 +202,11 @@ or `{ "type": "error" }` if no session/process could be ended successfully.
 | --- | --- |
 | `ack` | command/state accepted |
 | `engine move` | engine completed and played a move |
-| `timeout` | the user-side game clock expired |
-| `engine timeout` | engine-side clock/search path timed out |
 | `error` | validation, state, engine, or command failure |
 
 The frontend is responsible for applying engine moves to its local chess.js model and keeping its display clock synchronized from response state.
+
+`timeout` and `engine timeout` are currently declared response enum values, but the server's timeout exceptions are `Error` objects and are compared directly with enum strings. Until that implementation is corrected, timeout paths should be expected to return the generic `error` type.
 
 The frontend also supports premoves entirely on the client. Premove moves are queued while it is the engine's turn and are sent through the standard `makeMove` command only after the engine response makes it the user's turn. There is no premove-specific server command.
 

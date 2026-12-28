@@ -10,7 +10,8 @@ Browser
   v
 nginx
   |-- /                  -> built React SPA and public files
-  |-- /download-engine   -> compiled SandalBot executable
+  |-- /SandalBotV2-windows-x86-64.exe
+  |-- /SandalBotV2-linux-x86-64
   `-- /ws/               -> Node WebSocket server
                               |
                               | stdin/stdout, UCI protocol
@@ -18,7 +19,7 @@ nginx
                         Engine child process
 ```
 
-During local development, the browser connects to Vite on port 3000. Vite proxies `/ws` and `/download-engine` to the development nginx service. Production nginx serves the compiled SPA directly and proxies WebSockets to the server.
+During local development, the browser connects to Vite on port 3000. Vite proxies `/ws` and both SandalBot binary routes to the development nginx service. Production nginx serves the compiled SPA directly and proxies WebSockets to the server.
 
 ## Components
 
@@ -27,7 +28,7 @@ During local development, the browser connects to Vite on port 3000. Vite proxie
 The client is a BrowserRouter SPA with routes for:
 
 - `/` — product overview, Lichess ratings, engine download and external links
-- `/play` — side/time selection and an interactive engine game
+- `/play` — side/time selection, an interactive engine game, and client-side premoves
 - `/analysis` — arbitrary FEN analysis and piece placement
 - `/watch` — current and recent Lichess game embeds
 - `/about` — engine implementation notes
@@ -40,12 +41,14 @@ The client maintains presentation state with React and chess state with `chess.j
 - passes responses to the current component callback; and
 - exposes send/reconnect helpers.
 
+During the engine's turn, the play board can queue premoves in a client-only position. The queue is displayed on the board and evaluated in order after each engine move. Invalid moves clear the remaining queue, while right-clicking clears it explicitly.
+
 ### nginx
 
 nginx has three responsibilities:
 
 1. serve the production SPA and provide fallback routing to `index.html`;
-2. serve `/download-engine` from the compiled engine file; and
+2. serve the Windows and Linux SandalBot release binaries; and
 3. upgrade and proxy `/ws/` to the Node server.
 
 The WebSocket proxy enables long-lived connections with:
@@ -96,8 +99,9 @@ Game move generation uses `go wtime ... btime ... winc ... binc ...`. Analysis u
 3. The server starts a `Game` and UCI engine process.
 4. Once the engine reports ready, the server acknowledges the start with the game state.
 5. If the engine's side moves first, it emits `engine move`.
-6. Each user move receives an `ack` state, followed later by an `engine move` state.
-7. `game/end`, disconnect, game-over cleanup, or timeout terminates the engine process and session.
+6. The client may queue premoves locally while SandalBot is moving. A queued move is sent through the normal `makeMove` flow only once it is the user's turn.
+7. Each user move receives an `ack` state, followed later by an `engine move` state.
+8. `game/end`, disconnect, game-over cleanup, or timeout terminates the engine process and session.
 
 ### Analysis
 
@@ -124,12 +128,12 @@ Game move generation uses `go wtime ... btime ... winc ... binc ...`. Analysis u
 
 The root `Dockerfile` builds:
 
-- `engine_build` — CMake Release build of the configured SandalBot repository commit
+- `repo_binaries` — Binary downloads from SandalBotV2 latest GitHub release
 - `server` — Node runtime plus compiled TypeScript and `/engines/engine`
 - `static_build` — Vite production assets
-- `nginx` — production static site, certificate mount target, and engine download
+- `nginx` — production static site, certificate mount target, and platform engine downloads
 - `nginx_dev` — same role with a generated localhost self-signed certificate
-- `server_tests` — Playwright test environment with engine binaries
+- `server_tests` — Playwright test environment with the Linux engine binary
 
 ## Scaling constraints
 

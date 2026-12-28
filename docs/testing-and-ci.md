@@ -86,7 +86,7 @@ npm run lint
 
 Current repository CI does not run the client build or client lint. Run them locally or add a frontend job before relying on them as merge requirements.
 
-Premove behavior is frontend-only and currently is not covered by automated browser tests. CI also does not verify that the GitHub release download URLs resolve to the expected assets.
+Premove behavior is frontend-only and currently is not covered by automated browser tests. CI's Docker build verifies that the release download URLs return successfully because the Dockerfile uses `curl -fL`, but it does not verify checksums or executable behavior beyond the backend test suite.
 
 ## Run Playwright directly
 
@@ -135,9 +135,10 @@ docker compose --env-file test.env `
 
 `.github/workflows/CI.yml` runs on:
 
-- pushes to `main` or `master`;
 - pull requests targeting `main` or `master`; and
 - manual dispatch.
+
+Pushes directly to `main` or `master` do not currently trigger this workflow.
 
 The `backend-tests` job:
 
