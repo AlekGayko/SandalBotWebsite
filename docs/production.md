@@ -44,7 +44,7 @@ The values must match:
 - the server's WebSocket port; and
 - certificate/DNS names.
 
-`NGINX_HOST_HTTP_PORT` is included in the environment but is not currently used to publish an HTTP port in the base Compose file. Add an explicit HTTP mapping if production HTTP redirects are required outside an upstream load balancer.
+`NGINX_HOST_HTTP_PORT` is published to nginx's `NGINX_HTTP_PORT` by the base Compose file. The nginx HTTP server redirects requests to HTTPS, retaining the original host.
 
 ## TLS files
 
