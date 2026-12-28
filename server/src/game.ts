@@ -13,11 +13,6 @@ const MAX_INC_TIME_MS = 1000 * 15 // 15 sec
 const games = new Map<string, Game>()
 const analyses = new Map<string, AnalysisEngine>()
 
-const defaultGameTime: GameTime = {
-    sides: { w: 1000 * 60 * 5, b: 1000 * 60 * 5 },
-    inc: { w: 1000 * 1,  b: 1000 * 1 }
-}
-
 export const createGameSession = (id: string, userColor: Color, times: GameTime, 
     fen: string, send: (msg: any) => void) => {
     if (hasGameSession(id)) {

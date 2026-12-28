@@ -125,7 +125,6 @@ Game move generation uses `go wtime ... btime ... winc ... binc ...`. Analysis u
 The root `Dockerfile` builds:
 
 - `engine_build` — CMake Release build of the configured SandalBot repository commit
-- `stockfish_build` — Stockfish from its source repository
 - `server` — Node runtime plus compiled TypeScript and `/engines/engine`
 - `static_build` — Vite production assets
 - `nginx` — production static site, certificate mount target, and engine download

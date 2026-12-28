@@ -19,13 +19,14 @@ All application messages are JSON text frames. The server immediately sends:
 }
 ```
 
-There is also one HTTP download route:
+There are two HTTP download routes:
 
 ```text
-GET /download-engine
+GET /SandalBotV2-windows-x86-64.exe
+GET /SandalBotV2-linux-x86-64
 ```
 
-nginx returns the compiled engine executable or `404` if it is unavailable.
+nginx returns the corresponding binary downloaded from the latest `AlekGayko/SandalBotV2` GitHub release, or `404` if it is unavailable. Downloads are static files and do not use the WebSocket server.
 
 ## Message validation
 
@@ -206,6 +207,8 @@ or `{ "type": "error" }` if no session/process could be ended successfully.
 | `error` | validation, state, engine, or command failure |
 
 The frontend is responsible for applying engine moves to its local chess.js model and keeping its display clock synchronized from response state.
+
+The frontend also supports premoves entirely on the client. Premove moves are queued while it is the engine's turn and are sent through the standard `makeMove` command only after the engine response makes it the user's turn. There is no premove-specific server command.
 
 ## Analysis commands
 

@@ -103,7 +103,8 @@
   text-decoration: none;
 }
 
-.homeDetails button {
+.homeDetails button,
+.downloadDropdown > summary {
   min-height: 46px;
   padding: 0.72rem 1.05rem;
   color: var(--opposite-color);
@@ -116,10 +117,58 @@
   transition: transform 160ms ease, border-color 160ms ease, background-color 160ms ease;
 }
 
-.homeDetails button:hover {
+.homeDetails button:hover,
+.downloadDropdown > summary:hover {
   transform: translateY(-2px);
   background: #14172d;
   border-color: rgba(216, 173, 93, 0.55);
+}
+
+.downloadDropdown {
+  position: relative;
+}
+
+.downloadDropdown > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  list-style: none;
+}
+
+.downloadDropdown > summary::-webkit-details-marker {
+  display: none;
+}
+
+.downloadDropdown[open] > summary {
+  background: #14172d;
+  border-color: rgba(216, 173, 93, 0.55);
+}
+
+.downloadOptions {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 0.5rem);
+  left: 0;
+  width: max-content;
+  min-width: 100%;
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.5rem;
+  background: var(--secondary-color);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  box-shadow: 0 16px 35px rgba(0, 0, 0, 0.35);
+}
+
+.downloadOptions button {
+  width: 100%;
+  text-align: left;
+  box-shadow: none;
+}
+
+.downloadOptions button:hover {
+  transform: none;
 }
 
 @media (max-width: 700px) {
@@ -161,12 +210,22 @@
 
 @media (max-width: 480px) {
   .homeDetails > div,
-  .homeDetails button,
+  .homeDetails > div > button,
+  .downloadDropdown,
+  .downloadDropdown > summary,
   .homeDetails a {
     width: 100%;
   }
 
   .homeDetails > div {
     display: grid;
+  }
+
+  .downloadOptions {
+    width: 100%;
+  }
+
+  .downloadOptions button {
+    overflow-wrap: anywhere;
   }
 }

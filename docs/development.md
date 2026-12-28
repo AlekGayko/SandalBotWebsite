@@ -11,10 +11,9 @@ For direct client/server work without Docker:
 
 - Node.js 26.x
 - npm
-- CMake-compatible C++ toolchain only when rebuilding an engine locally
 - a UCI engine available at `/engines/engine` for server execution
 
-The Docker workflow is preferred because it builds the engines and supplies the Linux runtime expected by the server.
+The Docker workflow is preferred because it downloads the published Linux SandalBot release and supplies the Linux runtime expected by the server. No C++ compilation build is required.
 
 ## Start the local stack
 
@@ -113,7 +112,7 @@ Use `--build` after changing:
 - root `Dockerfile`;
 - package manifests/locks when node_modules are not being refreshed;
 - nginx configuration;
-- engine build arguments; or
+- engine release URLs or binary names; or
 - a production target.
 
 Mounted client source generally hot-reloads without a rebuild. Dependency changes can require rebuilding or recreating the `frontend_node_modules` volume:
@@ -160,7 +159,9 @@ See [Server and WebSocket API](server-api.md) for complete request examples.
 ## Common development checks
 
 1. Confirm `frontend_dev` and `nginx` report healthy/running.
-2. Open the play page and start a game.
+2. Open the play page, start a game, and verify premoves can be queued while SandalBot is moving.
 3. Open the analysis page and confirm depth/evaluation updates arrive.
-4. Test the download route at `http://localhost:3000/download-engine`.
+4. Test both download routes:
+   - `http://localhost:3000/SandalBotV2-windows-x86-64.exe`
+   - `http://localhost:3000/SandalBotV2-linux-x86-64`
 5. Check the browser console and the `server`/`nginx` logs for connection errors.
