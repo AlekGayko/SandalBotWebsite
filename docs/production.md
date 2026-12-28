@@ -11,13 +11,16 @@ Internet
   v
 nginx container
   |-- serves client/dist
-  |-- serves /download-engine
+  |-- serves SandalBotV2-windows-x86-64.exe
+  |-- serves SandalBotV2-linux-x86-64
   `-- proxies WSS /ws/ to server:${WS_HTTP_PORT}
                          |
                          `-- UCI engine child process
 ```
 
-The `nginx` image builds the client at image-build time. The server is not directly published; it is reachable only on the Compose network.
+The `nginx` image builds the client at image-build time and serves the Windows/Linux SandalBot release assets. The server receives the Linux asset as `/engines/engine`. The server is not directly published; it is reachable only on the Compose network.
+
+All engine binaries are downloaded from the latest GitHub release of `AlekGayko/SandalBotV2` during the Docker build. The project does not compile SandalBot or Stockfish in the image pipeline.
 
 ## Required configuration
 
@@ -89,17 +92,17 @@ docker compose --env-file production.env down
 
 ## Pre-deployment checks
 
-1. Build all production images without cache if the engine commit or base dependencies changed.
-2. Confirm the certificate/key match and are valid for the hostname.
-3. Verify `https://<host>/` serves the SPA.
-4. Verify an unknown SPA route falls back to `index.html`.
-5. Verify `/download-engine` returns the expected executable with an acceptable content length.
-6. Connect to `wss://<host>/ws/` and confirm the `connected` greeting.
-7. Start analysis and confirm `info` frames arrive.
-8. Start and end a game, including an engine reply.
-9. Confirm nginx and server container health checks are passing.
-10. Run the backend CI/e2e workflow against the same image definitions.
-11. Review the current same-destination engine caveat in [Architecture](architecture.md).
+1. Confirm the expected GitHub release assets exist for the Windows and Linux names used by the Dockerfile.
+2. Build all production images without cache when a new latest engine release should be captured or base dependencies changed.
+3. Confirm the certificate/key match and is valid for the hostname.
+4. Verify `https://<host>/` serves the SPA.
+5. Verify an unknown SPA route falls back to `index.html`.
+6. Verify both binary routes return `application/octet-stream` with acceptable content lengths.
+7. Connect to `wss://<host>/ws/` and confirm the `connected` greeting.
+8. Start analysis and confirm `info` frames arrive.
+9. Start and end a game, including an engine reply and client-side premove execution.
+10. Confirm nginx and server container health checks are passing.
+11. Run the backend CI/e2e workflow against the same image definitions.
 
 ## Updating
 
@@ -112,6 +115,17 @@ docker compose --env-file production.env up -d nginx server
 
 Because sessions are in memory, replacing `server` ends every active game and analysis. Perform updates during a low-traffic window or introduce a reconnect/resume mechanism before zero-downtime expectations.
 
+## Engine release pinning
+
+The root `Dockerfile` currently downloads:
+
+```text
+https://github.com/AlekGayko/SandalBotV2/releases/latest/download/SandalBotV2-linux-x86-64
+https://github.com/AlekGayko/SandalBotV2/releases/latest/download/SandalBotV2-windows-x86-64.exe
+```
+
+`latest` makes an image rebuild capable of changing the engine version without a repository commit. Pin a specific release tag in both URLs when reproducible deployments are required. Rebuild without relying on stale Docker cache after publishing or selecting a different engine release.
+
 ## Resource and availability considerations
 
 - Each game/analysis starts an engine process.
@@ -121,6 +135,7 @@ Because sessions are in memory, replacing `server` ends every active game and an
 - There is no WebSocket authentication.
 - Logs can contain incoming command frames, FENs, and connection addresses.
 - The server currently depends on a single UCI process path.
+- Engine availability and image builds depend on GitHub release availability.
 
 For a public deployment, apply:
 
@@ -138,7 +153,7 @@ The application has no database and active state is not persistent. The items th
 
 - certificate/private-key material;
 - production environment values;
-- engine build/version metadata; and
+- the selected GitHub release/tag metadata; and
 - any external observability configuration.
 
 Store secrets in an appropriate secret manager or encrypted deployment system rather than the repository.
@@ -148,6 +163,6 @@ Store secrets in an appropriate secret manager or encrypted deployment system ra
 Prefer immutable image tags or recorded image digests. A safe rollback requires:
 
 1. stop/redeploy the previous `nginx` and `server` images together if the protocol changed;
-2. retain the matching client/server build set;
+2. retain the matching client/server and release-binary image set;
 3. expect active WebSocket sessions to end during restart; and
 4. rerun the smoke checks above.

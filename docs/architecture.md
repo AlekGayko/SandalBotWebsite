@@ -10,7 +10,8 @@ Browser
   v
 nginx
   |-- /                  -> built React SPA and public files
-  |-- /download-engine   -> compiled SandalBot executable
+  |-- /SandalBotV2-windows-x86-64.exe
+  |-- /SandalBotV2-linux-x86-64
   `-- /ws/               -> Node WebSocket server
                               |
                               | stdin/stdout, UCI protocol
@@ -18,7 +19,7 @@ nginx
                         Engine child process
 ```
 
-During local development, the browser connects to Vite on port 3000. Vite proxies `/ws` and `/download-engine` to the development nginx service. Production nginx serves the compiled SPA directly and proxies WebSockets to the server.
+During local development, the browser connects to Vite on port 3000. Vite proxies `/ws` and both SandalBot binary paths to the development nginx service. Production nginx serves the compiled SPA directly and proxies WebSockets to the server.
 
 ## Components
 
@@ -27,7 +28,7 @@ During local development, the browser connects to Vite on port 3000. Vite proxie
 The client is a BrowserRouter SPA with routes for:
 
 - `/` — product overview, Lichess ratings, engine download and external links
-- `/play` — side/time selection and an interactive engine game
+- `/play` — side/time selection, an interactive engine game, and client-side premoves
 - `/analysis` — arbitrary FEN analysis and piece placement
 - `/watch` — current and recent Lichess game embeds
 - `/about` — engine implementation notes
@@ -40,12 +41,14 @@ The client maintains presentation state with React and chess state with `chess.j
 - passes responses to the current component callback; and
 - exposes send/reconnect helpers.
 
+The play board can queue premoves locally while SandalBot is moving. Premoves are displayed on the board, validated against a separate premove position, and attempted in order after each engine move. Invalid queued moves are discarded, and a right click clears the queue.
+
 ### nginx
 
 nginx has three responsibilities:
 
 1. serve the production SPA and provide fallback routing to `index.html`;
-2. serve `/download-engine` from the compiled engine file; and
+2. serve Windows and Linux SandalBot binaries downloaded from GitHub releases; and
 3. upgrade and proxy `/ws/` to the Node server.
 
 The WebSocket proxy enables long-lived connections with:
@@ -96,8 +99,9 @@ Game move generation uses `go wtime ... btime ... winc ... binc ...`. Analysis u
 3. The server starts a `Game` and UCI engine process.
 4. Once the engine reports ready, the server acknowledges the start with the game state.
 5. If the engine's side moves first, it emits `engine move`.
-6. Each user move receives an `ack` state, followed later by an `engine move` state.
-7. `game/end`, disconnect, game-over cleanup, or timeout terminates the engine process and session.
+6. The client may queue legal premoves while the engine is moving; these remain client-side until the server returns to the user's turn.
+7. Each user move receives an `ack` state, followed later by an `engine move` state.
+8. `game/end`, disconnect, game-over cleanup, or timeout terminates the engine process and session.
 
 ### Analysis
 
@@ -124,13 +128,16 @@ Game move generation uses `go wtime ... btime ... winc ... binc ...`. Analysis u
 
 The root `Dockerfile` builds:
 
-- `engine_build` — CMake Release build of the configured SandalBot repository commit
-- `stockfish_build` — Stockfish from its source repository
+- `repo_binaries` — downloads the latest Linux and Windows SandalBot release assets
 - `server` — Node runtime plus compiled TypeScript and `/engines/engine`
 - `static_build` — Vite production assets
-- `nginx` — production static site, certificate mount target, and engine download
+- `nginx` — production static site, certificate mount target, and both engine downloads
 - `nginx_dev` — same role with a generated localhost self-signed certificate
 - `server_tests` — Playwright test environment with engine binaries
+
+The Linux release asset is copied to `/engines/engine` with executable permissions for the server and test images. Both release assets are copied into nginx's static root for browser downloads. Docker builds no longer compile SandalBot or Stockfish.
+
+Because the download URLs use `releases/latest`, rebuilding can fetch a newer engine without a repository change. Pin a release tag instead when reproducible production images are required.
 
 ## Scaling constraints
 

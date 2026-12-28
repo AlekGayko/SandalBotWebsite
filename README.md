@@ -3,11 +3,11 @@
 SandalBot Website is a React application for presenting, playing, and analyzing with a C++ UCI chess engine. The application includes:
 
 - a landing page with live Lichess ratings;
-- a play mode against the server-side engine;
+- a play mode against the server-side engine with client-side premoves;
 - an analysis board with streaming depth, evaluation, and principal variation;
 - a Lichess game viewer;
 - a technical explanation of SandalBot; and
-- a downloadable engine binary.
+- downloadable Windows and Linux engine binaries.
 
 ## Documentation
 
@@ -22,7 +22,7 @@ SandalBot Website is a React application for presenting, playing, and analyzing 
 - **Client:** React, TypeScript, Vite, React Router, chess.js, react-chessboard
 - **Server:** Node.js, TypeScript, `ws`, chess.js, Zod, UCI child processes
 - **Edge:** nginx
-- **Engine/tooling:** C++, CMake, SandalBot, UCI
+- **Engine/tooling:** SandalBot GitHub release binaries, UCI
 - **Tests:** Playwright
 - **Delivery:** Docker, Docker Compose, GitHub Actions
 
@@ -44,7 +44,7 @@ Open:
 - client: `http://localhost:3000`
 - HTTPS/nginx: `https://localhost`
 
-The development nginx certificate is self-signed. The Vite development server proxies `/ws` and `/download-engine` to nginx, so normal development use does not require bypassing the certificate in the browser.
+The development nginx certificate is self-signed. The Vite development server proxies `/ws`, `/SandalBotV2-windows-x86-64.exe`, and `/SandalBotV2-linux-x86-64` to nginx, so normal development use does not require bypassing the certificate in the browser.
 
 To stop the stack:
 
@@ -101,5 +101,6 @@ npm run lint
 - The WebSocket service is stateful and keeps one game and/or analysis session per connection in process memory.
 - The current server has no authentication. Treat `/ws/` as a public, engine-CPU-consuming endpoint.
 - The engine child process, WebSocket session, and timeout cleanup are tied to the server process; restarting the server ends active games and analyses.
+- Docker downloads the latest published SandalBot release binaries from GitHub during image builds; it does not compile SandalBot or Stockfish.
 
 See [Production deployment](docs/production.md) before exposing the service publicly.

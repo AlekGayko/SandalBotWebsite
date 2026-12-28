@@ -64,6 +64,8 @@ The `server_tests` container:
 - runs the configured Playwright projects;
 - writes the HTML report to `server/playwright-report` through a bind mount.
 
+The test engine is the Linux SandalBot binary downloaded from the latest GitHub release during the Docker image build. It is not compiled as part of the test job.
+
 Afterward, tear down the environment:
 
 ```powershell
@@ -83,6 +85,8 @@ npm run lint
 ```
 
 Current repository CI does not run the client build or client lint. Run them locally or add a frontend job before relying on them as merge requirements.
+
+Premove behavior is frontend-only and currently is not covered by automated browser tests. CI also does not verify that the GitHub release download URLs resolve to the expected assets.
 
 ## Run Playwright directly
 
@@ -181,3 +185,5 @@ Some suites intentionally wait for engine work and lifecycle cleanup:
 - engine move checks: up to 20 seconds
 
 Avoid shortening these timeouts without also understanding the 15-second cleanup interval. Engine depth and move selection may vary, so tests validate legal moves, state transitions, and response types rather than a fixed move.
+
+Because the test image uses the latest published engine release, test results can change after a new SandalBot release even when this repository has not changed.
