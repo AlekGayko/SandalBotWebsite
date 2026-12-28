@@ -20,7 +20,7 @@ nginx container
 
 The `nginx` image builds the client at image-build time and serves the Windows/Linux SandalBot release assets. The server receives the Linux asset as `/engines/engine`. The server is not directly published; it is reachable only on the Compose network.
 
-All engine binaries are downloaded from the latest GitHub release of `AlekGayko/SandalBotV2` during the Docker build. The project does not compile SandalBot or Stockfish in the image pipeline.
+All engine binaries are downloaded from the latest GitHub release of `AlekGayko/SandalBotV2` during the Docker build. The project does not compile SandalBot in the image pipeline.
 
 ## Required configuration
 

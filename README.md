@@ -101,6 +101,6 @@ npm run lint
 - The WebSocket service is stateful and keeps one game and/or analysis session per connection in process memory.
 - The current server has no authentication. Treat `/ws/` as a public, engine-CPU-consuming endpoint.
 - The engine child process, WebSocket session, and timeout cleanup are tied to the server process; restarting the server ends active games and analyses.
-- Docker downloads the latest published SandalBot release binaries from GitHub during image builds; it does not compile SandalBot or Stockfish.
+- Docker downloads the latest published SandalBot release binaries from GitHub during image builds; it does not compile SandalBot.
 
 See [Production deployment](docs/production.md) before exposing the service publicly.

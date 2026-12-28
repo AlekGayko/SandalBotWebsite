@@ -13,7 +13,7 @@ For direct client/server work without Docker:
 - npm
 - a UCI engine available at `/engines/engine` for server execution
 
-The Docker workflow is preferred because it downloads the published Linux SandalBot release and supplies the Linux runtime expected by the server. No C++ compilation or Stockfish source build is required.
+The Docker workflow is preferred because it downloads the published Linux SandalBot release and supplies the Linux runtime expected by the server. No C++ compilation build is required.
 
 ## Start the local stack
 
