@@ -6,19 +6,22 @@ import { useAppState } from '../../state/AppState'
 
 export const Home = () => {
     const { ratings } = useAppState()
-    const downloadBinary = () => {
-        axios.get<Blob>('/download-engine', {
+    const downloadBinary = (filename: string) => {
+        axios.get<Blob>(`/${filename}`, {
             responseType: 'blob'
         })
         .then((response) => {
-            // Create a URL for the file blob
-            const url = URL.createObjectURL(new Blob([response.data]))
+            const binary = new File([response.data], filename, {
+                type: 'application/x-executable'
+            })
+            const url = URL.createObjectURL(binary)
             const link = document.createElement('a')
             link.href = url
-            link.setAttribute('download', 'SandalBotV2.exe')
+            link.download = filename
             document.body.appendChild(link)
             link.click()
             link.remove()
+            window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
         })
         .catch((error) => {
             console.error(error)
@@ -59,7 +62,23 @@ export const Home = () => {
                 <section className="homeDetails">
                     Download, documentation, and more.
                     <div>
-                        <button onClick={downloadBinary}>Download</button>
+                        <details className="downloadDropdown">
+                            <summary>Download</summary>
+                            <div className="downloadOptions">
+                                <button onClick={(event) => {
+                                    downloadBinary('SandalBotV2-windows-x86-64.exe')
+                                    event.currentTarget.closest('details')?.removeAttribute('open')
+                                }}>
+                                    SandalBotV2-windows-x86-64.exe
+                                </button>
+                                <button onClick={(event) => {
+                                    downloadBinary('SandalBotV2-linux-x86-64')
+                                    event.currentTarget.closest('details')?.removeAttribute('open')
+                                }}>
+                                    SandalBotV2-linux-x86-64
+                                </button>
+                            </div>
+                        </details>
                         <a href="https://github.com/DirtySandals/SandalBotV2"><button>View on GitHub</button></a>
                         <a href="https://lichess.org/@/SandalBot"><button>View on Lichess</button></a>
                     </div>

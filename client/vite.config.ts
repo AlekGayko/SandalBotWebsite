@@ -23,6 +23,16 @@ export default defineConfig({
         changeOrigin: true,
         secure: false,
       },
+      '/SandalBotV2-windows-x86-64.exe': {
+        target: 'https://nginx:443',
+        changeOrigin: true,
+        secure: false,
+      },
+      '/SandalBotV2-linux-x86-64': {
+        target: 'https://nginx:443',
+        changeOrigin: true,
+        secure: false,
+      },
     },
   }
 })

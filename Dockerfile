@@ -1,47 +1,20 @@
-FROM alpine/git:v2.56.1 AS engine_build
+FROM alpine:3.25 AS repo_binaries
 
-WORKDIR /git
+WORKDIR /app
 
-RUN apk update \
-    && apk add --no-cache cmake make g++ mingw-w64-gcc \
-    && apk add --no-cache git
+RUN apk add --no-cache curl
 
-ARG GIT_COMMIT=8c2b20423ff57669ce734612a18d6179098ab740
+RUN curl -fL -o SandalBotV2-linux-x86-64 "https://github.com/AlekGayko/SandalBotV2/releases/latest/download/SandalBotV2-linux-x86-64"
+RUN curl -fL -o SandalBotV2-windows-x86-64.exe "https://github.com/AlekGayko/SandalBotV2/releases/latest/download/SandalBotV2-windows-x86-64.exe"
 
-RUN echo "Building commit: $GIT_COMMIT" \
-    && git clone https://github.com/AlekGayko/SandalBotV2.git \
-    && cd SandalBotV2 && git checkout --detach "$GIT_COMMIT"
+FROM node:26-slim AS server
 
-RUN cd SandalBotV2 && \
-    cmake -S . -B build -DBUILD_TESTING=OFF -DBUILD_BENCHMARKS=OFF -DCMAKE_BUILD_TYPE=Release \
-    && cmake --build build
+RUN apt update && apt install -y curl
+RUN curl -L https://github.com/vi/websocat/releases/latest/download/websocat.x86_64-unknown-linux-musl -o websocat \
+    && chmod +x websocat \
+    && mv websocat /usr/local/bin/
 
-COPY nginx/toolchain-mingw64.cmake ./SandalBotV2
-
-RUN printf "\ntarget_link_options(SandalBotV2 PRIVATE -static)\n" >> SandalBotV2/CMakeLists.txt
-RUN cd SandalBotV2 && \
-    cmake -S . -B win64 -DBUILD_TESTING=OFF -DBUILD_BENCHMARKS=OFF -DCMAKE_BUILD_TYPE=Release \
-                        -DCMAKE_TOOLCHAIN_FILE=toolchain-mingw64.cmake \
-    && cmake --build win64
-
-FROM alpine/git:v2.56.1 AS stockfish_build
-
-WORKDIR /git
-
-RUN apk update \
-    && apk add --no-cache make g++ \
-    && apk add --no-cache git
-
-RUN git clone https://github.com/official-stockfish/Stockfish.git
-
-RUN cd Stockfish/src && make build
-
-FROM node:26.14.0-alpine3.25 AS server
-
-# COPY --from=stockfish_build /git/Stockfish/src/stockfish /engines/stockfish
-COPY --from=engine_build /git/SandalBotV2/build/src/SandalBotV2 /engines/engine
-
-RUN apk update && apk add websocat
+COPY --from=repo_binaries --chmod=755 /app/SandalBotV2-linux-x86-64 /engines/engine
 
 WORKDIR /server
 
@@ -70,7 +43,9 @@ RUN npm run build
 FROM nginx:alpine3.24 AS nginx
 
 COPY --from=static_build /dist /usr/share/nginx/html
-COPY --from=engine_build /git/SandalBotV2/win64/src/SandalBotV2.exe /usr/share/nginx/html/engine.exe
+
+COPY --from=repo_binaries /app/SandalBotV2-linux-x86-64 /usr/share/nginx/html/
+COPY --from=repo_binaries /app/SandalBotV2-windows-x86-64.exe /usr/share/nginx/html/
 
 EXPOSE 80 443
 
@@ -79,11 +54,6 @@ COPY nginx/nginx.conf /etc/nginx/templates/default.conf.template
 CMD ["nginx", "-g", "daemon off;"]
 
 FROM nginx:alpine3.24 AS nginx_dev
-
-COPY --from=static_build /dist /usr/share/nginx/html
-COPY --from=engine_build /git/SandalBotV2/win64/src/SandalBotV2.exe /usr/share/nginx/html/engine.exe
-
-EXPOSE 80 443
 
 RUN apk add --no-cache openssl
 
@@ -96,13 +66,20 @@ RUN mkdir -p etc/ssl && \
         -nodes \
         -subj "/CN=localhost"
 
+COPY --from=static_build /dist /usr/share/nginx/html
+
+COPY --from=repo_binaries /app/SandalBotV2-linux-x86-64 /usr/share/nginx/html/
+COPY --from=repo_binaries /app/SandalBotV2-windows-x86-64.exe /usr/share/nginx/html/
+
+EXPOSE 80 443
+
 COPY nginx/nginx.conf /etc/nginx/templates/default.conf.template
 
 CMD ["nginx", "-g", "daemon off;"]
 
-FROM node:26.14.0-alpine3.25 AS server_tests
+FROM node:26-slim AS server_tests
 
-COPY --from=engine_build /git/SandalBotV2/build/src/SandalBotV2 /engines/engine
+COPY --from=repo_binaries --chmod=755 /app/SandalBotV2-linux-x86-64 /engines/engine
 
 WORKDIR /app
 
