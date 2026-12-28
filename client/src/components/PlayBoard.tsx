@@ -162,6 +162,7 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
 
     const [leftClickedSquare, setLeftClickedSquare] = useState<Square | null>(null)
     const [rightClickedSquares, setRightClickedSquares] = useState<RightClickedSquares>({})
+    const [moveSquares, setMoveSquares] = useState<Square[]>([])
 
     const [inPast, setInPast] = useState<boolean>(false)
 
@@ -427,8 +428,10 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
 
         const tempGame = new Chess()
         tempGame.loadPgn(game.pgn())
-        tempGame.move(move)
+        const moveObj = tempGame.move(move)
         setGame(tempGame)
+
+        setMoveSquares([moveObj.from, moveObj.to])
     }
 
     const makePremove = (from: Square, to: Square, promotion: PromotionPieceOption | undefined=undefined) => {
@@ -698,13 +701,20 @@ export const PlayBoard = ({ firstMove: userColor, time, increment, back }:
         premoves.flatMap(m => [[m.from, premoveStyle], [m.to, premoveStyle]])
     )
 
+    const moveSquareStyles = Object.fromEntries(moveSquares.map(m => [
+        m,
+        { backgroundColor: "rgba(255, 255, 59, 0.6)" }
+    ]))
+
     const customSquareStyles: { [square: string]: any } = rightClickedSquares
     if (!inPast) {
         const allStyles = {}
-        Object.assign(allStyles, rightClickedSquares, optionSquares, kingCheckSquare, premoveStyles)
+        Object.assign(allStyles, moveSquareStyles, rightClickedSquares, 
+            optionSquares, kingCheckSquare, premoveStyles)
         
         Object.keys(allStyles).forEach(square => {
             customSquareStyles[square] = {
+                ...(moveSquares ? moveSquareStyles[square] : {}),
                 ...(optionSquares ? optionSquares[square] : {}),
                 ...rightClickedSquares[square],
                 ...(kingCheckSquare ? kingCheckSquare[square] : {}),
