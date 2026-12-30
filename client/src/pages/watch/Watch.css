@@ -21,6 +21,70 @@
   color: rgba(248, 249, 255, 0.62);
 }
 
+.currentGames {
+  min-height: auto;
+}
+
+.liveGameLinks {
+  width: min(100%, 760px);
+  display: grid;
+  gap: 0.75rem;
+}
+
+.liveGameLink {
+  min-height: 72px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.85rem 1rem;
+  color: var(--opposite-color);
+  background: rgba(9, 10, 22, 0.46);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  text-decoration: none;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.16);
+  transition: transform 160ms ease, border-color 160ms ease, background-color 160ms ease;
+}
+
+.liveGameLink:hover {
+  transform: translateY(-2px);
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 71, 71, 0.5);
+}
+
+.liveGameLink > span:nth-child(2) {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.liveGameLink small {
+  color: rgba(248, 249, 255, 0.58);
+}
+
+.liveGameLink > i {
+  color: rgba(248, 249, 255, 0.58);
+}
+
+.liveIndicator {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 auto;
+  background: #ff4747;
+  border-radius: 50%;
+  box-shadow: 0 0 0 5px rgba(255, 71, 71, 0.13), 0 0 14px rgba(255, 71, 71, 0.65);
+  animation: live-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes live-pulse {
+  50% {
+    opacity: 0.45;
+    box-shadow: 0 0 0 8px rgba(255, 71, 71, 0.05), 0 0 10px rgba(255, 71, 71, 0.45);
+  }
+}
+
 .slick-slider {
   width: min(100%, 760px);
 }
@@ -107,5 +171,9 @@
   .slick-prev,
   .slick-next {
     display: none !important;
+  }
+
+  .liveGameLink {
+    padding: 0.8rem;
   }
 }

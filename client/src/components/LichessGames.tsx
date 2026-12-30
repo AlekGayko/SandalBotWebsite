@@ -36,22 +36,45 @@ export const LichessGames = ({ finished }: { finished: boolean }) => {
     }
         
     return (
-        <div className="games">
+        <div className={`games ${finished ? "pastGames" : "currentGames"}`}>
             {
                 urls ? (
                     urls.length ? (
-                        <Slider {...settings}>
-                            {
-                                urls.map((gameUrl, key) => 
-                                    <iframe 
-                                        className="game"
-                                        src={gameUrl + "?them=autho"} 
-                                        key={key} 
-                                        title="Lichess Game"
-                                    />
-                                )
-                            }
-                        </Slider>
+                        finished ? (
+                            <Slider {...settings}>
+                                {
+                                    urls.map((gameUrl, key) =>
+                                        <iframe
+                                            className="game"
+                                            src={gameUrl + "?them=autho"}
+                                            key={key}
+                                            title="Lichess Game"
+                                        />
+                                    )
+                                }
+                            </Slider>
+                        ) : (
+                            <div className="liveGameLinks">
+                                {
+                                    urls.map((gameUrl, index) => (
+                                        <a
+                                            className="liveGameLink"
+                                            href={gameUrl.replace("/embed", "")}
+                                            key={gameUrl}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                        >
+                                            <span className="liveIndicator" aria-hidden="true"></span>
+                                            <span>
+                                                <strong>Watch live game{urls.length > 1 ? ` ${index + 1}` : ""}</strong>
+                                                <small>Open SandalBot's game on Lichess</small>
+                                            </span>
+                                            <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+                                        </a>
+                                    ))
+                                }
+                            </div>
+                        )
                     ) : (
                         <p>No Games Found</p>
                     )
